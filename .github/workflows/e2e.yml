@@ -22,14 +22,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Chromium only in CI: installing every browser with --with-deps
+      # failed on the runner's apt step (exit 100). Firefox remains a
+      # local-dev project in playwright.config.ts.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps chromium
 
       - name: Build app
         run: npm run build
 
       - name: Run E2E tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --project=chromium
         env:
           CI: true
 
