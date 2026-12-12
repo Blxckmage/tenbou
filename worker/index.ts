@@ -9,6 +9,9 @@ import {
 interface Env {
   ROOMS: DurableObjectNamespace;
   RATE_LIMIT: KVNamespace;
+  // Static frontend (dist/) served by this same Worker; see the assets
+  // binding in wrangler.jsonc. Everything that is not /rooms is the PWA.
+  ASSETS: Fetcher;
 }
 
 /**
@@ -55,6 +58,9 @@ const CORS_HEADERS = {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (!new URL(request.url).pathname.startsWith("/rooms")) {
+      return env.ASSETS.fetch(request);
+    }
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
