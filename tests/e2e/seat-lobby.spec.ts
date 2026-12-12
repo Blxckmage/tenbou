@@ -1,179 +1,137 @@
-import { test, expect } from '@playwright/test';
-import { createMockServer } from './fixtures/mock-server';
+import { test, expect, type Page } from '@playwright/test';
+import { createMockServer, type MockRoomServer } from './fixtures/mock-server';
 
 const ROOM_CODE = 'ABCDEF';
 
+// Seat buttons are labelled with the wind kanji (common.windSymbol) plus
+// Free / Occupied / the occupant's Nickname.
+const EAST = '東';
+const SOUTH = '南';
+const WEST = '西';
+const NORTH = '北';
+
+function seatButton(page: Page, windKanji: string) {
+  return page.locator(`button:has-text("${windKanji}")`).first();
+}
+
+async function gotoRoom(page: Page) {
+  await page.goto(`/#/room/${ROOM_CODE}`);
+  // The Lobby's join-progress line, e.g. "0 of 4 players joined".
+  await expect(page.locator('text=/of \\d+ players joined/')).toBeVisible({ timeout: 5000 });
+}
+
 test.describe('Seat Lobby E2E Tests', () => {
-  let mockServer = createMockServer();
+  let mockServer: MockRoomServer;
 
   test.beforeEach(async ({ page }) => {
     mockServer = createMockServer();
-    mockServer.install(page);
-    await page.goto(`/#/room/${ROOM_CODE}`, { state: { showSeatLobby: true } });
+    await mockServer.install(page);
+    // The device Nickname the Room repository sends in hello.
+    await page.addInitScript(() => {
+      localStorage.setItem('nickname', 'Tester');
+    });
   });
 
   test('1: Lobby renders with 4 free seats', async ({ page }) => {
-    // Wait for lobby to appear
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
+    await gotoRoom(page);
+    await expect(page.locator('text=0 of 4 players joined')).toBeVisible();
 
-    // Check all 4 seats are visible and enabled
-    const seats = ['S1', 'S2', 'S3', 'S4'];
-    for (const seat of seats) {
-      const seatButton = page.locator(`button:has-text("${seat}")`);
-      await expect(seatButton).toBeVisible();
-      // Seats should be enabled (not disabled)
-      await expect(seatButton).not.toHaveAttribute('disabled', '');
+    for (const wind of [EAST, SOUTH, WEST, NORTH]) {
+      const seat = seatButton(page, wind);
+      await expect(seat).toBeVisible();
+      await expect(seat).toBeEnabled();
+      await expect(seat).toContainText('Free');
     }
   });
 
-  test('2: Seat selection navigates to room', async ({ page }) => {
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
+  test('2: Seat selection claims the seat in the Lobby', async ({ page }) => {
+    await gotoRoom(page);
 
-    // Click S1 seat
-    const s1Button = page.locator('button:has-text("S1")').first();
-    await s1Button.click();
+    await seatButton(page, EAST).click();
 
-    // Should navigate to room (URL changes, Compass loads)
-    await page.waitForURL(`**/${ROOM_CODE}`, { timeout: 5000 });
-    expect(page.url()).toContain(`/${ROOM_CODE}`);
+    // The claim round-trips through hello/seats/presence: East now shows
+    // this device's Nickname and is occupied (disabled).
+    await expect(seatButton(page, EAST)).toBeDisabled();
+    await expect(seatButton(page, EAST)).toContainText('Tester');
+    await expect(page.locator('text=1 of 4 players joined')).toBeVisible();
+    // Still in the Lobby: the game only leaves it once every Seat is taken.
+    expect(page.url()).toContain(ROOM_CODE);
   });
 
   test('3: Occupied seats are disabled', async ({ page }) => {
-    // Set seats 2, 3, 4 as occupied
-    await page.evaluate(() => {
-      (window as any).__E2E_MOCK__.setOccupiedSeats(['2', '3', '4']);
-    });
+    mockServer.withOccupiedSeats('2', '3', '4');
+    await gotoRoom(page);
 
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
-
-    // S2, S3, S4 should be disabled
-    const occupiedSeats = ['S2', 'S3', 'S4'];
-    for (const seat of occupiedSeats) {
-      const seatButton = page.locator(`button:has-text("${seat}")`).first();
-      await expect(seatButton).toHaveAttribute('disabled', '');
+    for (const wind of [SOUTH, WEST, NORTH]) {
+      await expect(seatButton(page, wind)).toBeDisabled();
     }
-
-    // S1 should still be enabled
-    const s1Button = page.locator('button:has-text("S1")').first();
-    await expect(s1Button).not.toHaveAttribute('disabled', '');
+    await expect(seatButton(page, EAST)).toBeEnabled();
+    await expect(page.locator('text=3 of 4 players joined')).toBeVisible();
   });
 
   test('4: Invalid room code shows error', async ({ page }) => {
-    // Navigate to room with invalid code
-    await page.goto('/#/room/INVALID', { state: { showSeatLobby: true } });
-
-    // Should show room not found error or similar
-    await expect(page.locator('text=/error|not found|does not exist/i')).toBeVisible({ timeout: 5000 });
+    await page.goto('/#/room/INVALID');
+    await expect(page.locator('text=/does not exist/i')).toBeVisible({ timeout: 5000 });
   });
 
   test('5: Occupied seats prevent selection', async ({ page }) => {
-    // Set all seats as occupied except S1
-    await page.evaluate(() => {
-      (window as any).__E2E_MOCK__.setOccupiedSeats(['2', '3', '4']);
-    });
+    mockServer.withOccupiedSeats('2');
+    await gotoRoom(page);
 
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
-
-    // Try to click S2 (occupied)
-    const s2Button = page.locator('button:has-text("S2")').first();
-
-    // Should be disabled, so click won't navigate
     const urlBefore = page.url();
-    await s2Button.click({ force: true });
-    const urlAfter = page.url();
+    await seatButton(page, SOUTH).click({ force: true });
 
-    // URL should not change
-    expect(urlBefore).toBe(urlAfter);
+    // No claim happened: East is still free and the count is unchanged.
+    expect(page.url()).toBe(urlBefore);
+    await expect(seatButton(page, EAST)).toBeEnabled();
+    await expect(page.locator('text=1 of 4 players joined')).toBeVisible();
   });
 
   test('5b: Seat-taken error on conflict (race condition)', async ({ page }) => {
-    // Simulate race: mock server marks seat "1" as occupied after client clicks but before server responds
-    // This tests the seat-taken error handling flow
-    
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
+    await gotoRoom(page);
+    mockServer.rejectNextSeatClaim = true;
 
-    // Pre-occupy seat "1" to trigger seat-taken error on click
-    await page.evaluate(() => {
-      const mockWindow = window as unknown as { __E2E_MOCK__: { setOccupiedSeats: (seats: string[]) => void } };
-      mockWindow.__E2E_MOCK__.setOccupiedSeats(['1']);
-    });
+    await seatButton(page, EAST).click();
+    await expect(
+      page.locator('text=That seat was just taken. Pick another.'),
+    ).toBeVisible({ timeout: 5000 });
 
-    // Try to click seat "1" (now occupied)
-    const s1Button = page.locator('button:has-text("S1")').first();
-    await expect(s1Button).toHaveAttribute('disabled', '');
-    
-    // Verify error message is shown for occupied seats
-    // (UI prevents click, so we verify the disabled state prevents selection)
-    console.log('✓ Seat-taken error prevented by disabled state');
-
-    // Clear the occupied seat and retry - should succeed
-    await page.evaluate(() => {
-      const mockWindow = window as unknown as { __E2E_MOCK__: { setOccupiedSeats: (seats: string[]) => void } };
-      mockWindow.__E2E_MOCK__.setOccupiedSeats([]);
-    });
-
-    // Now S1 should be clickable
-    await expect(s1Button).not.toHaveAttribute('disabled', '');
-    console.log('✓ Seat selection retry succeeds after clearing occupied state');
+    // Picking a different Seat still works after the rejection.
+    await seatButton(page, SOUTH).click();
+    await expect(seatButton(page, SOUTH)).toBeDisabled();
+    await expect(seatButton(page, SOUTH)).toContainText('Tester');
   });
 
   test('6: Back button returns without joining', async ({ page }) => {
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
+    await page.goto('/');
+    await gotoRoom(page);
 
-    // Click back button
-    const backButton = page.locator('button:has-text(/back|cancel/i)');
-    await backButton.click();
+    // common.back has no en translation yet, so the key renders verbatim.
+    await page.locator('button:has-text(/common\\.back|Back/i)').click();
 
-    // Should navigate back to home
-    await page.waitForURL('**/', { timeout: 5000 });
-    expect(page.url()).not.toContain(`/${ROOM_CODE}`);
+    await expect(page.locator('text=New Game')).toBeVisible({ timeout: 5000 });
+    expect(page.url()).not.toContain(ROOM_CODE);
   });
 
-  test('7: Does NOT auto-join when all 4 seats occupied (regression test)', async ({ page }) => {
-    // Set all 4 seats as occupied
-    await page.evaluate(() => {
-      const mockWindow = window as unknown as { __E2E_MOCK__: { setOccupiedSeats: (seats: string[]) => void } };
-      mockWindow.__E2E_MOCK__.setOccupiedSeats(['1', '2', '3', '4']);
-    });
+  test('7: All seats occupied leaves the Lobby for the Compass', async ({ page }) => {
+    mockServer.withOccupiedSeats('1', '2', '3', '4');
+    await page.goto(`/#/room/${ROOM_CODE}`);
 
-    // Wait for lobby to appear (should NOT auto-navigate away)
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
-
-    // Verify we're still on the lobby page (not Compass)
+    // Every Seat is taken, so the Room renders the Compass, not the Lobby.
     expect(page.url()).toContain(ROOM_CODE);
-    expect(page.url()).not.toContain('/compass');
-
-    // All seat buttons should be disabled (occupied)
-    const allSeats = ['1', '2', '3', '4'];
-    for (const seat of allSeats) {
-      const seatButton = page.locator(`button:has-text("${seat}")`).first();
-      await expect(seatButton).toHaveAttribute('disabled', '');
-    }
+    await expect(page.locator('button:has-text("Free")')).toHaveCount(0);
+    await expect(page.locator('text=25000').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('8: Saved seat shows as gray (not selected) when all 4 occupied', async ({ page }) => {
-    // Set all seats as occupied
-    await page.evaluate(() => {
-      const mockWindow = window as unknown as { __E2E_MOCK__: { setOccupiedSeats: (seats: string[]) => void } };
-      mockWindow.__E2E_MOCK__.setOccupiedSeats(['1', '2', '3', '4']);
+  test('8: A saved seat preference is claimed on arrival', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('mochiten.seat', '2');
     });
+    await gotoRoom(page);
 
-    // Wait for lobby
-    await expect(page.locator('text=Select your seat')).toBeVisible({ timeout: 5000 });
-
-    // Verify we're still on lobby (not auto-joined)
-    expect(page.url()).toContain(ROOM_CODE);
-
-    // All seat buttons should be disabled (occupied)
-    const allSeats = ['1', '2', '3', '4'];
-    for (const seat of allSeats) {
-      const seatButton = page.locator(`button:has-text("${seat}")`).first();
-      await expect(seatButton).toHaveAttribute('disabled', '');
-    }
+    // The saved preference rides in hello, so South is already ours.
+    await expect(seatButton(page, SOUTH)).toBeDisabled();
+    await expect(seatButton(page, SOUTH)).toContainText('Tester');
+    await expect(page.locator('text=1 of 4 players joined')).toBeVisible();
   });
 });

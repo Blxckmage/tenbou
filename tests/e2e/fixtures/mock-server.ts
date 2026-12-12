@@ -1,232 +1,134 @@
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 
-export interface MockServerState {
-  roomCode: string;
-  occupiedSeats: Set<string>;
-  clientIdCounter: number;
+// A fake Room server speaking the real room protocol (shared/room.ts),
+// intercepted with page.routeWebSocket so the app under test runs its
+// real remoteRepository against it. Configure the fake Room (occupied
+// Seats, a seat-taken race) from the test, in Node, before navigating.
+
+interface OtherClient {
+  clientId: string;
+  nickname: string;
+  seat: string;
 }
 
-export class MockWebSocket extends EventTarget {
-  private url: string;
-  private state: MockServerState;
-  private readyState: number = WebSocket.CONNECTING;
-  private onmessageCallback: ((event: MessageEvent) => void) | null = null;
+const GAME = {
+  bottomWind: '1',
+  round: 1,
+  roundWind: '1',
+  repeats: 0,
+  scores: [25000, 25000, 25000, 25000],
+  riichiSticks: 0,
+  riichi: [false, false, false, false],
+  settings: {
+    noYakuFu: false,
+    noYakuDora: false,
+    openTanyao: true,
+    ryuuiisouHatsu: false,
+    multiYakuman: true,
+    doubleYakuman: true,
+    kiriageMangan: false,
+    kazoeYakuman: true,
+    doubleWindFu: true,
+    rinshanFu: true,
+    sanma: null,
+    northYakuhai: false,
+    akadora: true,
+    usePao: false,
+    otherScoring: false,
+    disabledYaku: [],
+    enabledLocalYaku: [],
+  },
+};
 
-  constructor(url: string, state: MockServerState) {
-    super();
-    this.url = url;
-    this.state = state;
-    this.initialize();
+export class MockRoomServer {
+  private others: OtherClient[] = [];
+  private mySeat: string | null = null;
+  private myNickname = 'Tester';
+  private penHolder: string | null = null;
+  private readonly clientId = 'phone-1';
+
+  // When true, the next seat proposal is refused as seat-taken, as if
+  // another Client claimed the Seat in the gap between render and hello.
+  rejectNextSeatClaim = false;
+
+  withOccupiedSeats(...seats: string[]): MockRoomServer {
+    this.others = seats.map((seat, i) => ({
+      clientId: `phone-${i + 2}`,
+      nickname: `Player${seat}`,
+      seat,
+    }));
+    return this;
   }
 
-  private initialize() {
-    setTimeout(() => {
-      this.readyState = WebSocket.OPEN;
-      this.dispatchEvent(new Event('open'));
-    }, 100);
+  async install(page: Page): Promise<void> {
+    await page.routeWebSocket(/\/rooms\/[^/]+\/ws$/, (ws) => this.handle(ws));
   }
 
-  get CONNECTING() { return WebSocket.CONNECTING; }
-  get OPEN() { return WebSocket.OPEN; }
-  get CLOSING() { return WebSocket.CLOSING; }
-  get CLOSED() { return WebSocket.CLOSED; }
-
-  set onmessage(callback: ((event: MessageEvent) => void) | null) {
-    this.onmessageCallback = callback;
+  private handle(ws: WebSocketRoute): void {
+    this.send(ws, { t: 'welcome', clientId: this.clientId });
+    ws.onMessage((raw) => {
+      const message = JSON.parse(raw.toString()) as { t: string; seat?: string; nickname?: string };
+      if (message.t === 'hello') {
+        this.onHello(ws, message);
+      } else if (message.t === 'acquire' || message.t === 'takeover') {
+        this.penHolder = this.clientId;
+        this.sendState(ws);
+      } else if (message.t === 'release') {
+        this.penHolder = null;
+        this.send(ws, { t: 'pen', holder: null });
+      } else if (message.t === 'mutate' || message.t === 'one-tap') {
+        this.sendState(ws);
+      }
+      // heartbeat and anything else: no reply, like the real server.
+    });
   }
 
-  get onmessage() {
-    return this.onmessageCallback;
-  }
-
-  send(data: string) {
-    setTimeout(() => {
-      const message = JSON.parse(data);
-      this.handleMessage(message);
-    }, 50);
-  }
-
-  close() {
-    this.readyState = WebSocket.CLOSED;
-  }
-
-  private handleMessage(message: any) {
-    if (message.t === 'hello') {
-      const clientId = `phone-${this.state.clientIdCounter++}`;
-
-      // Check if seat is already taken
-      if (message.seat && this.state.occupiedSeats.has(message.seat)) {
-        this.sendMessage({
-          t: 'error',
-          code: 'seat-taken',
-        });
+  private onHello(ws: WebSocketRoute, message: { seat?: string; nickname?: string }): void {
+    if (message.nickname) {
+      this.myNickname = message.nickname;
+    }
+    if (message.seat) {
+      const taken =
+        this.rejectNextSeatClaim || this.others.some((o) => o.seat === message.seat);
+      this.rejectNextSeatClaim = false;
+      if (taken) {
+        this.sendSeats(ws);
+        this.send(ws, { t: 'error', code: 'seat-taken' });
         return;
       }
-
-      // If seat proposed, claim it
-      if (message.seat) {
-        this.state.occupiedSeats.add(message.seat);
-      }
-
-      this.sendMessage({
-        t: 'welcome',
-        clientId,
-      });
-
-      this.sendMessage({
-        t: 'state',
-        game: {
-          bottomWind: '1',
-          round: 1,
-          roundWind: '1',
-          repeats: 0,
-          scores: [25000, 25000, 25000, 25000],
-          riichiSticks: 0,
-          riichi: [false, false, false, false],
-          settings: {
-            noYakuFu: false,
-            noYakuDora: false,
-            openTanyao: true,
-            ryuuiisouHatsu: false,
-            multiYakuman: true,
-            doubleYakuman: true,
-            kiriageMangan: false,
-            kazoeYakuman: true,
-            doubleWindFu: true,
-            rinshanFu: true,
-            sanma: null,
-            northYakuhai: false,
-            akadora: true,
-            usePao: false,
-            otherScoring: false,
-            disabledYaku: [],
-            enabledLocalYaku: [],
-          },
-        },
-        pen: null,
-      });
-
-      // Send seat assignments as array
-      const seatAssignments = Array.from(this.state.occupiedSeats).map((seat) => ({
-        clientId,
-        seat,
-      }));
-      this.sendMessage({
-        t: 'seats',
-        seats: seatAssignments,
-      });
+      this.mySeat = message.seat;
     }
+    this.send(ws, {
+      t: 'presence',
+      clients: [
+        ...this.others.map((o) => ({ clientId: o.clientId, nickname: o.nickname })),
+        { clientId: this.clientId, nickname: this.myNickname },
+      ],
+    });
+    this.sendSeats(ws);
+    this.sendState(ws);
   }
 
-  private sendMessage(message: any) {
-    if (this.onmessageCallback) {
-      const event = new MessageEvent('message', {
-        data: JSON.stringify(message),
-      });
-      this.onmessageCallback(event);
-    }
+  private sendSeats(ws: WebSocketRoute): void {
+    this.send(ws, {
+      t: 'seats',
+      seats: [
+        ...this.others.map((o) => ({ clientId: o.clientId, seat: o.seat })),
+        ...(this.mySeat ? [{ clientId: this.clientId, seat: this.mySeat }] : []),
+      ],
+    });
+  }
+
+  private sendState(ws: WebSocketRoute): void {
+    this.send(ws, { t: 'version', version: 0 });
+    this.send(ws, { t: 'state', game: GAME, pen: this.penHolder });
+  }
+
+  private send(ws: WebSocketRoute, message: unknown): void {
+    ws.send(JSON.stringify(message));
   }
 }
 
-export class BrowserMockServer {
-  private state: MockServerState;
-
-  constructor() {
-    this.state = {
-      roomCode: 'ABCDEF',
-      occupiedSeats: new Set(),
-      clientIdCounter: 1,
-    };
-  }
-
-  reset(): BrowserMockServer {
-    this.state.occupiedSeats.clear();
-    this.state.clientIdCounter = 1;
-    return this;
-  }
-
-  withOccupiedSeats(...seats: string[]): BrowserMockServer {
-    seats.forEach(seat => this.state.occupiedSeats.add(seat));
-    return this;
-  }
-
-  getState(): MockServerState {
-    return Object.freeze({ ...this.state, occupiedSeats: new Set(this.state.occupiedSeats) });
-  }
-
-  install(page: Page) {
-    page.addInitScript((stateSnapshot) => {
-      const originalWebSocket = window.WebSocket;
-
-      (window as any).__E2E_MOCK__ = {
-        state: stateSnapshot,
-        setOccupiedSeats: (seats: string[]) => {
-          stateSnapshot.occupiedSeats = new Set(seats);
-        },
-      };
-
-      class MockWebSocket extends EventTarget {
-        readyState = 0;
-        onmessage: ((event: MessageEvent) => void) | null = null;
-
-        constructor(url: string) {
-          super();
-          setTimeout(() => {
-            this.readyState = 1;
-            this.dispatchEvent(new Event('open'));
-          }, 100);
-        }
-
-        send(data: string) {
-          setTimeout(() => {
-            const message = JSON.parse(data);
-            if (message.t === 'hello') {
-              const clientId = `phone-${stateSnapshot.clientIdCounter++}`;
-
-              if (message.seat && stateSnapshot.occupiedSeats.has(message.seat)) {
-                this.onmessage?.(new MessageEvent('message', {
-                  data: JSON.stringify({ t: 'error', code: 'seat-taken' }),
-                }));
-                return;
-              }
-
-              if (message.seat) {
-                stateSnapshot.occupiedSeats.add(message.seat);
-              }
-
-              this.onmessage?.(new MessageEvent('message', {
-                data: JSON.stringify({ t: 'welcome', clientId }),
-              }));
-
-              this.onmessage?.(new MessageEvent('message', {
-                data: JSON.stringify({
-                  t: 'state',
-                  game: { bottomWind: '1', round: 1, roundWind: '1', repeats: 0, scores: [25000, 25000, 25000, 25000], riichiSticks: 0, riichi: [false, false, false, false], settings: {} },
-                  pen: null,
-                }),
-              }));
-
-              const seatAssignments = Array.from(stateSnapshot.occupiedSeats).map((seat) => ({
-                clientId,
-                seat,
-              }));
-              this.onmessage?.(new MessageEvent('message', {
-                data: JSON.stringify({ t: 'seats', seats: seatAssignments }),
-              }));
-            }
-          }, 50);
-        }
-
-        close() {
-          this.readyState = 3;
-        }
-      }
-
-      (window as any).WebSocket = MockWebSocket as any;
-    }, this.state);
-  }
-}
-
-export function createMockServer(): BrowserMockServer {
-  return new BrowserMockServer();
+export function createMockServer(): MockRoomServer {
+  return new MockRoomServer();
 }
