@@ -1,0 +1,253 @@
+import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+// Live multi-client gate (manual only, see playwright.live.config.ts):
+// several browser contexts act as separate phones against the deployed
+// Worker. Each context has isolated storage (its own Nickname / Seat).
+
+const BASE =
+  process.env.LIVE_BASE_URL ??
+  'https://mochiten-rooms.fazadoang15.workers.dev';
+
+const EAST = '東';
+const SOUTH = '南';
+const WEST = '西';
+const NORTH = '北';
+
+const SYNC_TIMEOUT = 15_000;
+
+function seatButton(page: Page, windKanji: string) {
+  return page.locator(`button:has-text("${windKanji}")`).first();
+}
+
+async function newClient(
+  browser: Browser,
+  contexts: BrowserContext[],
+  nickname: string,
+): Promise<Page> {
+  const context = await browser.newContext();
+  contexts.push(context);
+  const page = await context.newPage();
+  await page.addInitScript((nick) => {
+    localStorage.setItem('nickname', nick);
+    // Stacked Compass layout: deterministic seat order for assertions.
+    localStorage.setItem('useFourWayCompass', 'false');
+  }, nickname);
+  return page;
+}
+
+async function joinViaDialog(page: Page, code: string, nickname: string) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Join Room', exact: true }).click();
+  await page.locator('input[maxlength="6"]').fill(code);
+  await page.getByPlaceholder('e.g. Alice').fill(nickname);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('text=/of \\d+ players joined/')).toBeVisible({
+    timeout: SYNC_TIMEOUT,
+  });
+}
+
+async function claimSeat(page: Page, windKanji: string, nickname: string) {
+  await seatButton(page, windKanji).click();
+  await expect(seatButton(page, windKanji)).toBeDisabled({
+    timeout: SYNC_TIMEOUT,
+  });
+  await expect(seatButton(page, windKanji)).toContainText(nickname);
+}
+
+async function expectCompass(page: Page, seatCount: number) {
+  // Lobby gone, one Riichi button per Seat in the Compass.
+  await expect(page.locator('button:has-text("Riichi")')).toHaveCount(seatCount, {
+    timeout: SYNC_TIMEOUT,
+  });
+}
+
+async function riichiMutationSyncs(
+  pages: Page[],
+  expectedScoreAfter: string,
+) {
+  const [holder, ...viewers] = pages;
+  await holder.locator('button:has-text("Riichi")').first().click();
+  await expect(holder.locator('button.bg-amber-500')).toHaveCount(1, {
+    timeout: SYNC_TIMEOUT,
+  });
+  for (const viewer of viewers) {
+    await expect(viewer.locator('button.bg-amber-500')).toHaveCount(1, {
+      timeout: SYNC_TIMEOUT,
+    });
+    await expect(viewer.locator(`text=${expectedScoreAfter}`).first()).toBeVisible({
+      timeout: SYNC_TIMEOUT,
+    });
+  }
+}
+
+const SETTINGS = {
+  noYakuFu: false,
+  noYakuDora: false,
+  openTanyao: true,
+  ryuuiisouHatsu: false,
+  multiYakuman: true,
+  doubleYakuman: true,
+  kiriageMangan: false,
+  kazoeYakuman: true,
+  doubleWindFu: true,
+  rinshanFu: true,
+  northYakuhai: false,
+  akadora: true,
+  usePao: false,
+  otherScoring: false,
+  disabledYaku: [],
+  enabledLocalYaku: [],
+};
+
+async function createRoomViaApi(sanma: boolean): Promise<string> {
+  const game = sanma
+    ? {
+        bottomWind: '2',
+        round: 2,
+        roundWind: '1',
+        repeats: 0,
+        scores: [35000, 35000, 35000],
+        riichiSticks: 0,
+        riichi: [false, false, false],
+        settings: { ...SETTINGS, sanma: 'loss' },
+      }
+    : {
+        bottomWind: '2',
+        round: 2,
+        roundWind: '1',
+        repeats: 0,
+        scores: [25000, 25000, 25000, 25000],
+        riichiSticks: 0,
+        riichi: [false, false, false, false],
+        settings: { ...SETTINGS, sanma: null },
+      };
+  const response = await fetch(`${BASE}/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(game),
+  });
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { code: string };
+  expect(body.code).toMatch(/^[A-Z0-9]{6}$/);
+  return body.code;
+}
+
+test.describe('Live multi-client gate', () => {
+  test.setTimeout(180_000);
+
+  test('yonma: UI-created room fills, starts, and a Riichi write syncs to all', async ({
+    browser,
+  }) => {
+    const contexts: BrowserContext[] = [];
+    try {
+      const host = await newClient(browser, contexts, 'HostLive');
+      await host.goto('/');
+      await host.getByRole('button', { name: 'New Room', exact: true }).click();
+      await host.getByPlaceholder('e.g. Alice').fill('HostLive');
+      await host.getByRole('button', { name: 'Start', exact: true }).click();
+
+      let code = '';
+      await expect
+        .poll(() => {
+          code = host.url().match(/room\/([A-Z0-9]{6})/)?.[1] ?? '';
+          return code;
+        })
+        .not.toBe('');
+      await expect(host.locator('text=0 of 4 players joined')).toBeVisible({
+        timeout: SYNC_TIMEOUT,
+      });
+      await claimSeat(host, EAST, 'HostLive');
+      await expect(host.locator('text=1 of 4 players joined')).toBeVisible({
+        timeout: SYNC_TIMEOUT,
+      });
+
+      const joiners: Array<[string, string]> = [
+        [SOUTH, 'SouthLive'],
+        [WEST, 'WestLive'],
+        [NORTH, 'NorthLive'],
+      ];
+      const pages = [host];
+      for (const [kanji, nickname] of joiners) {
+        const page = await newClient(browser, contexts, nickname);
+        await joinViaDialog(page, code, nickname);
+        await claimSeat(page, kanji, nickname);
+        pages.push(page);
+      }
+
+      // Every Seat taken: all contexts leave the Lobby for the Compass.
+      for (const page of pages) {
+        await expectCompass(page, 4);
+      }
+
+      // The first claimer holds the Pen; its Riichi write lands everywhere.
+      await riichiMutationSyncs(pages, '24000');
+    } finally {
+      await Promise.all(contexts.map((c) => c.close()));
+    }
+  });
+
+  test('sanma: API-seeded 3-seat room fills, starts, and syncs', async ({ browser }) => {
+    const contexts: BrowserContext[] = [];
+    try {
+      const code = await createRoomViaApi(true);
+      const names = ['Sanma1', 'Sanma2', 'Sanma3'];
+      const winds = [EAST, SOUTH, WEST];
+      const pages: Page[] = [];
+      for (const [i, nickname] of names.entries()) {
+        const page = await newClient(browser, contexts, nickname);
+        await joinViaDialog(page, code, nickname);
+        pages.push(page);
+        if (i === 0) {
+          // A sanma Lobby has exactly three Seat buttons — no North.
+          await expect(page.locator(`button:has-text("${NORTH}")`)).toHaveCount(0);
+          await expect(page.locator('text=0 of 3 players joined')).toBeVisible({
+            timeout: SYNC_TIMEOUT,
+          });
+        }
+        await claimSeat(page, winds[i], nickname);
+      }
+      for (const page of pages) {
+        await expectCompass(page, 3);
+      }
+      await riichiMutationSyncs(pages, '34000');
+    } finally {
+      await Promise.all(contexts.map((c) => c.close()));
+    }
+  });
+
+  test('protocol refusals live: sanma seat 4 and wrong protocol', async () => {
+    const code = await createRoomViaApi(true);
+    const url = `${BASE.replace('https', 'wss')}/rooms/${code}/ws`;
+
+    const exchange = async (hello: object) => {
+      const ws = new WebSocket(url);
+      const messages: Array<Record<string, unknown>> = [];
+      const done = new Promise<void>((resolve) => {
+        ws.onmessage = (event) => {
+          messages.push(JSON.parse(event.data as string) as Record<string, unknown>);
+          if (messages.some((m) => m.t === 'error')) resolve();
+        };
+        ws.onopen = () => ws.send(JSON.stringify(hello));
+        setTimeout(resolve, 10_000);
+      });
+      await done;
+      ws.close();
+      return messages;
+    };
+
+    const seatFour = await exchange({
+      t: 'hello',
+      protocol: 3,
+      nickname: 'FourthSeat',
+      seat: '4',
+    });
+    expect(seatFour).toContainEqual({ t: 'error', code: 'seat-taken' });
+
+    const wrongProtocol = await exchange({
+      t: 'hello',
+      protocol: 999,
+      nickname: 'WrongProtocol',
+    });
+    expect(wrongProtocol).toContainEqual({ t: 'error', code: 'protocol-mismatch' });
+  });
+});

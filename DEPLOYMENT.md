@@ -63,10 +63,21 @@ curl -i -X POST https://mochiten-rooms.<account>.workers.dev/rooms \
   -d '{"bottomWind":"2","round":2,"roundWind":"1","repeats":0,"scores":[25000,25000,25000,25000],"riichiSticks":0,"riichi":[false,false,false,false],"settings":{"noYakuFu":false,"noYakuDora":false,"openTanyao":true,"ryuuiisouHatsu":false,"multiYakuman":true,"doubleYakuman":true,"kiriageMangan":false,"kazoeYakuman":true,"doubleWindFu":true,"rinshanFu":true,"sanma":null,"northYakuhai":false,"akadora":true,"usePao":false,"otherScoring":false,"disabledYaku":[],"enabledLocalYaku":[]}}'
 ```
 
-Then open the URL on two phones on **separate networks**, create a
-room on one, join it on the other, pick Seats until the Lobby
-completes (3 Seats for sanma, 4 for yonma), and confirm the Pen holder
-can start the game and both Compass views stay in sync.
+Then run the live multi-client gate — several browser contexts act as
+separate phones against the deployment (yonma created through the UI,
+sanma seeded via API, Lobby → Compass sync, a Pen-holder write landing
+on every Client, plus the protocol refusals):
+
+```bash
+npm run test:live    # or dispatch the "Live Gate (manual)" workflow
+                   # override target with LIVE_BASE_URL=...
+```
+
+Each run creates ~3 rooms against production (well under the
+10/IP/hour limit); rooms expire on their own by TTL. The gate is
+manual-only by design — PR CI keeps the mock-server E2E as its
+blocking suite. A solo smoke test on a real phone (open the URL,
+create a room, claim a seat) is a welcome extra, not a requirement.
 
 ## Notes
 

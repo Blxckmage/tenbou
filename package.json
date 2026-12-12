@@ -15,7 +15,8 @@
     "test:e2e:debug": "playwright test --debug",
     "preview": "vite preview",
     "dev:worker": "wrangler dev",
-    "deploy:worker": "wrangler deploy"
+    "deploy:worker": "wrangler deploy",
+    "test:live": "playwright test --config playwright.live.config.ts"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.10",

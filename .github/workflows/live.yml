@@ -1,0 +1,25 @@
+name: Live Gate (manual)
+
+# Manual-only end-to-end check against the deployed Worker.
+# Not triggered by PRs/pushes on purpose: it depends on production
+# being up and spends a few room creations per run (see DEPLOYMENT.md).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+      - name: Run live gate
+        run: npm run test:live
