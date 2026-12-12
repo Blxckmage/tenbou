@@ -11,11 +11,11 @@ the frontend needs no server URL configured (`VITE_ROOM_SERVER_URL` in
 deployments; the Worker answers CORS either way).
 
 > **#31 rename note:** the worker was renamed `mochiten-rooms` → `tenbou-rooms`
-> in `wrangler.jsonc`, but that worker does not exist until the next
-> `wrangler deploy`. Renaming creates a **new** Durable Object namespace, so
-> Rooms alive at redeploy time are lost (they expire after 12h regardless);
-> the `RATE_LIMIT` KV namespace id is unchanged and carries over. Until that
-> deploy, the live-test defaults still point at `mochiten-rooms.…workers.dev`.
+> and deployed as `tenbou-rooms.…workers.dev`; live-test defaults point there.
+> Renaming created a **new** Durable Object namespace, so Rooms alive at
+> redeploy time were lost (they expire after 12h regardless); the
+> `RATE_LIMIT` KV namespace id is unchanged and carried over. The old
+> `mochiten-rooms` worker remains deployed until deleted.
 
 ## Prerequisites
 

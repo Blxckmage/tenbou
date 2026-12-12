@@ -14,9 +14,7 @@ export default defineConfig({
   use: {
     baseURL:
       process.env.LIVE_BASE_URL ??
-      // Still the deployed worker name; switch to tenbou-rooms after the
-      // #31 rename deploy (see DEPLOYMENT.md).
-      'https://mochiten-rooms.fazadoang15.workers.dev',
+      'https://tenbou-rooms.fazadoang15.workers.dev',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

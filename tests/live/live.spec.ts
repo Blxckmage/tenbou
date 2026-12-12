@@ -4,11 +4,9 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 // several browser contexts act as separate phones against the deployed
 // Worker. Each context has isolated storage (its own Nickname / Seat).
 
-// Default tracks the deployed worker; switch to tenbou-rooms after the
-// #31 rename deploy (see DEPLOYMENT.md).
 const BASE =
   process.env.LIVE_BASE_URL ??
-  'https://mochiten-rooms.fazadoang15.workers.dev';
+  'https://tenbou-rooms.fazadoang15.workers.dev';
 
 const EAST = '東';
 const SOUTH = '南';
