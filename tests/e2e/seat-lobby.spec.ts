@@ -126,7 +126,7 @@ test.describe('Seat Lobby E2E Tests', () => {
 
   test('8: A saved seat preference is claimed on arrival', async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('mochiten.seat', '2');
+      localStorage.setItem('tenbou.seat', '2');
     });
     await gotoRoom(page);
 

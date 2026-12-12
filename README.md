@@ -1,4 +1,4 @@
-# Riichi Tracker
+# Tenbou
 
 A riichi mahjong hand calculator and interactive compass.
 Also includes a reference for yaku and scoring.
@@ -39,3 +39,11 @@ Also includes a reference for yaku and scoring.
 `npm run dev:worker` starts the room server on port 8787. `npm run dev` proxies
 `/rooms` to it, so phones on the same network can join a Room by link or code.
 Without the worker, the local Compass and Calculator work as before.
+
+## Credits
+
+Tenbou is built on [Riichi Tracker](https://github.com/1Computer1/riichi-tracker)
+by **1Computer1** — the original calculator, compass, yaku/scoring reference, and
+the `riichi` scoring library. Thank you for the original work this project stands on.
+
+Licensed under the GNU Affero General Public License v3.0 (see `LICENSE`).

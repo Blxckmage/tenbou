@@ -28,8 +28,8 @@ export default ({ mode }: { mode: string }) =>
           enabled: mode === "development",
         },
         manifest: {
-          name: "Riichi Tracker",
-          short_name: "Riichi Tracker",
+          name: "Tenbou",
+          short_name: "Tenbou",
           start_url: "/",
           display: "standalone",
           background_color: "#111827",

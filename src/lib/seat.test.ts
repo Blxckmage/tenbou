@@ -15,8 +15,31 @@ describe("readDeviceSeat / writeDeviceSeat", () => {
     const getItem = vi.fn(() => "2");
     vi.stubGlobal("localStorage", { getItem, setItem, removeItem: vi.fn() });
     writeDeviceSeat("2");
-    expect(setItem).toHaveBeenCalledWith("mochiten.seat", "2");
+    expect(setItem).toHaveBeenCalledWith("tenbou.seat", "2");
     expect(readDeviceSeat()).toBe("2");
+  });
+
+  it("falls back to the legacy mochiten.seat key when tenbou.seat is absent", () => {
+    const stored = new Map([["mochiten.seat", "3"]]);
+    vi.stubGlobal("localStorage", {
+      getItem: vi.fn((key: string) => stored.get(key) ?? null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    expect(readDeviceSeat()).toBe("3");
+  });
+
+  it("prefers tenbou.seat over the legacy key when both exist", () => {
+    const stored = new Map([
+      ["tenbou.seat", "1"],
+      ["mochiten.seat", "3"],
+    ]);
+    vi.stubGlobal("localStorage", {
+      getItem: vi.fn((key: string) => stored.get(key) ?? null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+    expect(readDeviceSeat()).toBe("1");
   });
 
   it("returns null when the key is absent", () => {
@@ -29,7 +52,7 @@ describe("readDeviceSeat / writeDeviceSeat", () => {
     const getItem = vi.fn(() => "  ");
     vi.stubGlobal("localStorage", { getItem, setItem: vi.fn(), removeItem: vi.fn() });
     writeDeviceSeat("  ");
-    expect(getItem).not.toHaveBeenCalledWith("mochiten.seat");
+    expect(getItem).not.toHaveBeenCalledWith("tenbou.seat");
     expect(readDeviceSeat()).toBeNull();
   });
 });
@@ -66,6 +89,7 @@ describe("clearDeviceSeat", () => {
     const removeItem = vi.fn();
     vi.stubGlobal("localStorage", { getItem: vi.fn(), setItem: vi.fn(), removeItem });
     clearDeviceSeat();
+    expect(removeItem).toHaveBeenCalledWith("tenbou.seat");
     expect(removeItem).toHaveBeenCalledWith("mochiten.seat");
   });
 });

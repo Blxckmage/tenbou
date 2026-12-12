@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 
+import Dexie from "dexie";
 import { expect, it } from "vitest";
 
 import { DefaultSettings, type Game } from "../../../shared/game";
@@ -16,6 +17,23 @@ const game: Game = {
   riichi: [true, false, false, false],
   settings: DefaultSettings,
 };
+
+it("migrates Games and settings from the pre-rename riichi-tracker database", async () => {
+  const legacy = new Dexie("riichi-tracker");
+  legacy.version(5).stores({ games: "++id", settings: "++id" });
+  await legacy.open();
+  await legacy.table("games").add({ id: "legacy-game", ...game });
+  await legacy
+    .table("settings")
+    .add({ id: "legacy-settings", ...DefaultSettings });
+  legacy.close();
+
+  expect(await repository.getGame("legacy-game")).toEqual(some(game));
+  expect(await repository.getSettings("legacy-settings")).toEqual(
+    some(DefaultSettings),
+  );
+  expect(await Dexie.exists("riichi-tracker")).toBe(false);
+});
 
 it("stores and returns a Game", async () => {
   await repository.setGame("room-test", game);

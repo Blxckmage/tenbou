@@ -14,7 +14,7 @@ export default defineConfig({
   use: {
     baseURL:
       process.env.LIVE_BASE_URL ??
-      'https://mochiten-rooms.fazadoang15.workers.dev',
+      'https://tenbou-rooms.fazadoang15.workers.dev',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

@@ -6,7 +6,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 
 const BASE =
   process.env.LIVE_BASE_URL ??
-  'https://mochiten-rooms.fazadoang15.workers.dev';
+  'https://tenbou-rooms.fazadoang15.workers.dev';
 
 const EAST = '東';
 const SOUTH = '南';

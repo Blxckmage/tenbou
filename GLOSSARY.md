@@ -1,4 +1,4 @@
-# Mochiten
+# Tenbou
 
 A riichi mahjong score tracker whose compass can be shared live across the phones at the table.
 

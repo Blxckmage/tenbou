@@ -294,4 +294,4 @@ Useful for post-incident analysis.
 
 - [Playwright Docs](https://playwright.dev/)
 - [Spec](./E2E_TESTING_SPEC.md)
-- [Issue #29](https://github.com/Blxckmage/mochiten/issues/29)
+- [Issue #29](https://github.com/Blxckmage/tenbou/issues/29)

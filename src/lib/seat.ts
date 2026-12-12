@@ -20,14 +20,19 @@ export function seatCountForScores(scoreCount: number | undefined): 3 | 4 {
 // localStorage so a reload, a leave, or a rejoin lands on the same position.
 // The key is deliberately distinct from the Nickname key so a pre-#19
 // nickname value can never collide with a seat.
-export const SEAT_STORAGE_KEY = "mochiten.seat";
+export const SEAT_STORAGE_KEY = "tenbou.seat";
+// Pre-rename key (#31): read as a fallback so an existing seat
+// preference survives the Mochiten -> Tenbou rename.
+const LEGACY_SEAT_STORAGE_KEY = "mochiten.seat";
 
 export function readDeviceSeat(): string | null {
-  const raw = globalThis.localStorage?.getItem(SEAT_STORAGE_KEY);
-  if (raw === null || raw.trim() === "") {
-    return null;
+  for (const key of [SEAT_STORAGE_KEY, LEGACY_SEAT_STORAGE_KEY]) {
+    const raw = globalThis.localStorage?.getItem(key);
+    if (raw != null && raw.trim() !== "") {
+      return raw.trim();
+    }
   }
-  return raw.trim();
+  return null;
 }
 
 export function writeDeviceSeat(seat: string | null): void {
@@ -43,4 +48,5 @@ export function isValidWind(value: string): value is "1" | "2" | "3" | "4" {
 
 export function clearDeviceSeat(): void {
   globalThis.localStorage?.removeItem(SEAT_STORAGE_KEY);
+  globalThis.localStorage?.removeItem(LEGACY_SEAT_STORAGE_KEY);
 }
