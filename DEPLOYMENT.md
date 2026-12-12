@@ -1,22 +1,14 @@
 # Deployment
 
-Riichi Tracker deploys to Cloudflare as two pieces, from the CLI:
+One Cloudflare Worker serves everything:
 
-1. **Room server** — a Worker (`worker/index.ts`) with Durable Objects,
-   deployed with `wrangler deploy`. Live at
-   `https://mochiten-rooms.<account>.workers.dev`.
-2. **Frontend** — the built PWA (`dist/`) on Cloudflare Pages, deployed
-   with `wrangler pages deploy`. Live at
-   `https://mochiten.<account>.pages.dev`.
+- the built PWA (`dist/`, via the `ASSETS` binding in `wrangler.jsonc`)
+- the Room server API + WebSocket (`worker/index.ts`, routes `/rooms/*`)
 
-The frontend finds the Room server via `VITE_ROOM_SERVER_URL`, which is
-**baked in at build time** (`src/data/remote.ts`). A Pages build without
-it talks to its own origin, where there is no Room server. The Worker
-sends CORS headers so the cross-origin calls work.
-
-No custom domain is required. (With one, you can instead route
-`/rooms/*` on the same zone to the Worker and build without the env
-var.)
+Live at `https://mochiten-rooms.<account>.workers.dev`. Same-origin, so
+the frontend needs no server URL configured (`VITE_ROOM_SERVER_URL` in
+`src/data/remote.ts` exists only as an override for split-origin
+deployments; the Worker answers CORS either way).
 
 ## Prerequisites
 
@@ -45,37 +37,34 @@ npx wrangler kv namespace create RATE_LIMIT --preview
 command — move it aside temporarily, create the namespaces, then
 restore it with the printed IDs filled in.)
 
-## 2. Deploy the Room server
+## 2. Build and deploy
+
+`dist/` must exist before deploying — the Worker uploads it as assets.
 
 ```bash
-npm test                # sanity: 117 tests
-npx wrangler deploy     # prints the workers.dev URL
+npm test             # sanity: 117 tests
+npm run build        # tsc + vite → dist/
+npx wrangler deploy  # Worker + assets; prints the workers.dev URL
 ```
 
-## 3. Deploy the frontend
+Redeploys are the same three commands. Front- and backend ship
+together, so the protocol version (`ROOM_PROTOCOL_VERSION` in
+`shared/room.ts`, currently 3) always matches on both sides.
+
+## 3. Verify
 
 ```bash
-VITE_ROOM_SERVER_URL=https://mochiten-rooms.<account>.workers.dev npm run build
-npx wrangler pages project create mochiten --production-branch=main  # once only
-npx wrangler pages deploy dist --project-name mochiten
-```
+# Homepage serves the app:
+curl -i https://mochiten-rooms.<account>.workers.dev/
 
-Redeploys: repeat the build (with the env var) and `pages deploy`.
-Frontend and Worker must be deployed from the same commit — the
-protocol version (`ROOM_PROTOCOL_VERSION` in `shared/room.ts`, currently
-3) must match on both sides.
-
-## 4. Verify
-
-```bash
 # Create a room (expect HTTP 200 with a room code):
 curl -i -X POST https://mochiten-rooms.<account>.workers.dev/rooms \
   -H 'content-type: application/json' \
   -d '{"bottomWind":"2","round":2,"roundWind":"1","repeats":0,"scores":[25000,25000,25000,25000],"riichiSticks":0,"riichi":[false,false,false,false],"settings":{"noYakuFu":false,"noYakuDora":false,"openTanyao":true,"ryuuiisouHatsu":false,"multiYakuman":true,"doubleYakuman":true,"kiriageMangan":false,"kazoeYakuman":true,"doubleWindFu":true,"rinshanFu":true,"sanma":null,"northYakuhai":false,"akadora":true,"usePao":false,"otherScoring":false,"disabledYaku":[],"enabledLocalYaku":[]}}'
 ```
 
-Then open the Pages URL on two phones on **separate networks**, create
-a room on one, join it on the other, pick Seats until the Lobby
+Then open the URL on two phones on **separate networks**, create a
+room on one, join it on the other, pick Seats until the Lobby
 completes (3 Seats for sanma, 4 for yonma), and confirm the Pen holder
 can start the game and both Compass views stay in sync.
 
@@ -90,5 +79,9 @@ can start the game and both Compass views stay in sync.
 - **Rooms expire** after `ROOM_TTL_MS` of inactivity; an expired Room
   code tells joining Clients to start a new room.
 - **Local dev:** `npm run dev` for the frontend; `npx wrangler dev`
-  for the Worker (uses the preview KV namespace). Point the frontend
-  at it with `VITE_ROOM_SERVER_URL=http://localhost:8787 npm run dev`.
+  for the Worker (uses the preview KV namespace and serves `dist/` —
+  rebuild after frontend changes, or point the dev frontend at the
+  Worker with `VITE_ROOM_SERVER_URL=http://localhost:8787 npm run dev`).
+- **Custom domain:** add one to the Worker in the dashboard
+  (Workers & Pages → mochiten-rooms → Settings → Domains & Routes);
+  frontend and API move together since they share the origin.
