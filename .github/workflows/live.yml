@@ -13,17 +13,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      # Bun provides the global WebSocket the protocol-refusal checks use
+      # (previously the reason for the Node 22 floor); no Node needed.
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          # 22+: global WebSocket used by the protocol-refusal checks.
-          node-version: '22'
-          cache: 'npm'
-      - run: npm ci
+          bun-version-file: package.json
+      - name: Cache Bun packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium
       - name: Run live gate
-        run: npm run test:live
+        run: bun run test:live
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

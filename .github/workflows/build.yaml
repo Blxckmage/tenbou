@@ -10,11 +10,18 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
+      # No Node floor: Vite/Vitest/Wrangler declare Node engines, but all
+      # run on Bun's runtime (verified locally with no `node` on PATH).
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 26
-          cache: "npm"
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
+          bun-version-file: package.json
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run test

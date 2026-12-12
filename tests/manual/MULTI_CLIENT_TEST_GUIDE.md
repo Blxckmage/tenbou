@@ -9,7 +9,7 @@ With one device, you can't truly test the redesigned SeatLobby because the whole
 ## Quick Start (5 minutes)
 
 ### Setup
-1. Terminal: `npm run dev` (starts dev server on http://localhost:5173)
+1. Terminal: `bun run dev` (starts dev server on http://localhost:5173)
 2. Open **4 browser tabs** to http://localhost:5173
 
 ### Test Flow
@@ -249,8 +249,8 @@ With one device, you can't truly test the redesigned SeatLobby because the whole
 After manual testing, verify automated tests still pass:
 
 ```bash
-npm test          # Should be 117+ tests passing
-npm run build     # Should succeed with no errors
+bun run test          # Should be 117+ tests passing
+bun run build     # Should succeed with no errors
 ```
 
 ---
@@ -259,7 +259,7 @@ npm run build     # Should succeed with no errors
 
 | Issue | Cause | Fix |
 |-------|-------|-----|
-| Tabs don't sync | WebSocket not set up | Check server logs, restart `npm run dev` |
+| Tabs don't sync | WebSocket not set up | Check server logs, restart `bun run dev` |
 | Start button always disabled | isPenHolder logic wrong | Check code review fix #3 |
 | No error on seat conflict | Error not displayed | Check code review fix #1 |
 | Message lost on reconnect | Not queuing | Check code review fix #2 |

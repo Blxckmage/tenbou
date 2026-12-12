@@ -33,7 +33,7 @@ Verify three SeatLobby bug fixes against the fixed code (fY) and regression test
   - Verify error state clears `readyToStart` on rejection (line ~37)
 
 - [ ] **Test Output**
-  - Run: `npm test -- src/components/home/SeatLobby.logic.test.ts`
+  - Run: `bun run test -- src/components/home/SeatLobby.logic.test.ts`
   - Confirm 7/7 tests pass:
     - Seat occupancy tracking (< 4 seats)
     - Seat occupancy tracking (== 4 seats)
@@ -85,7 +85,7 @@ Verify three SeatLobby bug fixes against the fixed code (fY) and regression test
   - Confirm `Room.tsx` passes prop: `playerSeat={proposedSeat}` (line ~119)
 
 - [ ] **Test Output**
-  - Run: `npm test -- src/lib/rotation.test.ts`
+  - Run: `bun run test -- src/lib/rotation.test.ts`
   - Confirm 8/8 tests pass:
     - Display mapping for East player (1)
     - Display mapping for South player (2)
@@ -121,13 +121,13 @@ Verify three SeatLobby bug fixes against the fixed code (fY) and regression test
 
 ### Regression Testing
 - [ ] **All existing tests pass**
-  - Run: `npm test`
+  - Run: `bun run test`
   - Confirm: `Test Files 9 passed (9)` and `Tests 116 passed (116)`
   - No new test failures
 
 ### Build & Compilation
 - [ ] **TypeScript compiles without errors in source**
-  - Run: `npm run build`
+  - Run: `bun run build`
   - Confirm: `dist/assets/index-*.js` created
   - Only pre-existing test file errors (shared/seat-lobby.integration.test.ts)
 

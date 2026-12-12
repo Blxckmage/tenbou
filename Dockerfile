@@ -1,11 +1,12 @@
-FROM node:lts AS build
+# Keep in sync with `packageManager` in package.json (CI reads the pin itself).
+FROM oven/bun:1.4.4 AS build
 
 COPY package.json package.json
-COPY package-lock.json package-lock.json
-RUN npm ci
+COPY bun.lock bun.lock
+RUN bun install --frozen-lockfile
 
 COPY . .
-RUN npm run build
+RUN bun run build
 
 FROM nginx:alpine
 

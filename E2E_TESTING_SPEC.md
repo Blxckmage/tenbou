@@ -11,7 +11,7 @@ Implement Playwright E2E testing infrastructure with Phase 1 focused on the Seat
 2. Build a mock WebSocket server in test fixtures to simulate Room state without real backend
 3. Write 6 test cases covering happy paths (join Room → see Lobby → select Seat → join) and error cases (invalid code, occupied Seat, seat-taken rejection)
 4. Integrate into CI/CD: run on every PR, fail merge if tests break
-5. Provide npm scripts for local development: `test:e2e`, `test:e2e:watch`, `test:e2e:debug`
+5. Provide Bun scripts for local development: `test:e2e`, `test:e2e:watch`, `test:e2e:debug`
 
 Phased rollout: Phase 1 (Seat Lobby) → Phase 2 (Room join flows) → Phase 3 (full Compass mutations).
 
@@ -61,10 +61,10 @@ Phased rollout: Phase 1 (Seat Lobby) → Phase 2 (Room join flows) → Phase 3 (
 - Extract to page objects only if selectors repeat or become fragile (defer to Phase 2 if needed)
 - Test helpers for setup: `beforeEach(async () => server.reset().withRoom(code))`
 
-**npm Scripts:**
-- `npm run test:e2e` — Run E2E tests once (headless in CI, headed locally)
-- `npm run test:e2e:watch` — Re-run tests on file changes
-- `npm run test:e2e:debug` — Run with Playwright Inspector (pausable, step-through)
+**Bun Scripts:**
+- `bun run test:e2e` — Run E2E tests once (headless in CI, headed locally)
+- `bun run test:e2e:watch` — Re-run tests on file changes
+- `bun run test:e2e:debug` — Run with Playwright Inspector (pausable, step-through)
 
 **Playwright Config:**
 - `baseURL: http://localhost:5173` (points to local dev server)
@@ -116,7 +116,7 @@ Phased rollout: Phase 1 (Seat Lobby) → Phase 2 (Room join flows) → Phase 3 (
 
 ## Further Notes
 
-- **Playwright Inspector:** `npx playwright test --debug` opens Playwright Inspector for step-through debugging; invaluable for troubleshooting flaky tests
+- **Playwright Inspector:** `bunx playwright test --debug` opens Playwright Inspector for step-through debugging; invaluable for troubleshooting flaky tests
 - **Fixture cleanup:** Mock server resets in `beforeEach` to isolate test state; no test pollution
 - **CI artifact storage:** GitHub Actions can retain screenshots/videos for 90 days; sufficient for post-incident analysis
 - **Future extensibility:** Mock server design allows easy simulation of multi-Client scenarios (e.g., Client A joins, Client B claims same Seat, A's proposal rejected)
