@@ -5,10 +5,17 @@ One Cloudflare Worker serves everything:
 - the built PWA (`dist/`, via the `ASSETS` binding in `wrangler.jsonc`)
 - the Room server API + WebSocket (`worker/index.ts`, routes `/rooms/*`)
 
-Live at `https://mochiten-rooms.<account>.workers.dev`. Same-origin, so
+Live at `https://tenbou-rooms.<account>.workers.dev`. Same-origin, so
 the frontend needs no server URL configured (`VITE_ROOM_SERVER_URL` in
 `src/data/remote.ts` exists only as an override for split-origin
 deployments; the Worker answers CORS either way).
+
+> **#31 rename note:** the worker was renamed `mochiten-rooms` → `tenbou-rooms`
+> in `wrangler.jsonc`, but that worker does not exist until the next
+> `wrangler deploy`. Renaming creates a **new** Durable Object namespace, so
+> Rooms alive at redeploy time are lost (they expire after 12h regardless);
+> the `RATE_LIMIT` KV namespace id is unchanged and carries over. Until that
+> deploy, the live-test defaults still point at `mochiten-rooms.…workers.dev`.
 
 ## Prerequisites
 
@@ -55,10 +62,10 @@ together, so the protocol version (`ROOM_PROTOCOL_VERSION` in
 
 ```bash
 # Homepage serves the app:
-curl -i https://mochiten-rooms.<account>.workers.dev/
+curl -i https://tenbou-rooms.<account>.workers.dev/
 
 # Create a room (expect HTTP 200 with a room code):
-curl -i -X POST https://mochiten-rooms.<account>.workers.dev/rooms \
+curl -i -X POST https://tenbou-rooms.<account>.workers.dev/rooms \
   -H 'content-type: application/json' \
   -d '{"bottomWind":"2","round":2,"roundWind":"1","repeats":0,"scores":[25000,25000,25000,25000],"riichiSticks":0,"riichi":[false,false,false,false],"settings":{"noYakuFu":false,"noYakuDora":false,"openTanyao":true,"ryuuiisouHatsu":false,"multiYakuman":true,"doubleYakuman":true,"kiriageMangan":false,"kazoeYakuman":true,"doubleWindFu":true,"rinshanFu":true,"sanma":null,"northYakuhai":false,"akadora":true,"usePao":false,"otherScoring":false,"disabledYaku":[],"enabledLocalYaku":[]}}'
 ```
@@ -94,5 +101,5 @@ create a room, claim a seat) is a welcome extra, not a requirement.
   rebuild after frontend changes, or point the dev frontend at the
   Worker with `VITE_ROOM_SERVER_URL=http://localhost:8787 npm run dev`).
 - **Custom domain:** add one to the Worker in the dashboard
-  (Workers & Pages → mochiten-rooms → Settings → Domains & Routes);
+  (Workers & Pages → tenbou-rooms → Settings → Domains & Routes);
   frontend and API move together since they share the origin.

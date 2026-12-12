@@ -1,5 +1,5 @@
 {
-  description = "Mochiten - Riichi Mahjong game";
+  description = "Tenbou - Riichi Mahjong game";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";

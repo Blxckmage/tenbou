@@ -1,6 +1,6 @@
 {
   // Room server. Deployment is handled in the "Ship to the internet" ticket.
-  "name": "mochiten-rooms",
+  "name": "tenbou-rooms",
   "main": "worker/index.ts",
   "assets": { "directory": "./dist", "binding": "ASSETS" },
   "compatibility_date": "2026-01-01",

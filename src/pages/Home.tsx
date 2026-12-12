@@ -30,7 +30,7 @@ export default function App() {
       <div className="fixed top-0 right-0">
         <a
           href="https://github.com/Blxckmage/mochiten"
-          title="Riichi Tracker source code (AGPL-3.0)"
+          title="Tenbou source code (AGPL-3.0)"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -51,7 +51,7 @@ export default function App() {
       </div>
       <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 px-2 py-4 lg:gap-y-8">
         <h1 className="text-center text-4xl lg:text-6xl">
-          {t("home.riichiTracker")}
+          {t("home.tenbou")}
         </h1>
         <h2 className="text-center text-xl lg:text-2xl">
           {t("home.keepTrackOfYourGames")}
@@ -154,7 +154,7 @@ export default function App() {
           rel="noopener noreferrer"
           className="underline hover:text-blue-600 dark:hover:text-blue-400"
         >
-          Riichi Tracker
+          Tenbou
         </a>
         {" — "}
         <a
