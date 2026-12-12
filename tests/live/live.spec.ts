@@ -76,6 +76,10 @@ async function riichiMutationSyncs(
   expectedScoreAfter: string,
 ) {
   const [holder, ...viewers] = pages;
+  // The room creator's Compass auto-opens the Share dialog; dismiss any
+  // dialog so it cannot intercept the Riichi click.
+  await holder.keyboard.press('Escape');
+  await expect(holder.locator('text=Share Room')).toBeHidden();
   await holder.locator('button:has-text("Riichi")').first().click();
   await expect(holder.locator('button.bg-amber-500')).toHaveCount(1, {
     timeout: SYNC_TIMEOUT,
@@ -196,7 +200,9 @@ test.describe('Live multi-client gate', () => {
       // The first claimer holds the Pen; its Riichi write lands everywhere.
       await riichiMutationSyncs(pages, '24000');
     } finally {
-      await Promise.all(contexts.map((c) => c.close()));
+      await Promise.all(
+        contexts.map((c) => c.close().catch(() => undefined)),
+      );
     }
   });
 
@@ -229,7 +235,9 @@ test.describe('Live multi-client gate', () => {
       }
       await riichiMutationSyncs(pages, '34000');
     } finally {
-      await Promise.all(contexts.map((c) => c.close()));
+      await Promise.all(
+        contexts.map((c) => c.close().catch(() => undefined)),
+      );
     }
   });
 
