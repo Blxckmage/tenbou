@@ -1,6 +1,6 @@
 # Coding standards
 
-Read during code review. These are judgement calls a linter cannot enforce; mechanical rules stay in `eslint.config.js` and `tsc`.
+Read during code review. These are judgement calls a linter cannot enforce; mechanical rules stay in `.oxlintrc.json` and `tsc`.
 
 ## Tests at a seam
 

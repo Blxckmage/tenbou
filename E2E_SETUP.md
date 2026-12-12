@@ -6,7 +6,7 @@
 - ✅ Playwright config (`playwright.config.ts`) with Firefox support
 - ✅ Mock WebSocket server (`tests/e2e/fixtures/mock-server.ts`) - deterministic, no backend needed
 - ✅ 8 test cases (`tests/e2e/seat-lobby.spec.ts`) covering happy paths + error cases
-- ✅ npm scripts: `test:e2e`, `test:e2e:watch`, `test:e2e:debug`
+- ✅ Bun scripts: `test:e2e`, `test:e2e:watch`, `test:e2e:debug`
 - ✅ CI/CD ready with screenshot/video capture on failure
 
 **Test Cases**:
@@ -28,18 +28,18 @@ Ensure your system has the required libraries for running browsers. If you get a
 
 ### Run All Tests (Headless)
 ```bash
-npm run test:e2e
+bun run test:e2e
 ```
 
 ### Run Tests in Watch Mode
 Re-runs tests on file changes (great for iterating):
 ```bash
-npm run test:e2e:watch
+bun run test:e2e:watch
 ```
 
 ### Run with Playwright Inspector (Step-Through Debugging)
 ```bash
-npm run test:e2e:debug
+bun run test:e2e:debug
 ```
 
 This opens Playwright Inspector, where you can:
@@ -50,12 +50,12 @@ This opens Playwright Inspector, where you can:
 
 ### Run Specific Test
 ```bash
-npx playwright test -g "Lobby renders"
+bunx playwright test -g "Lobby renders"
 ```
 
 ### Run in Headed Mode (See Browser)
 ```bash
-npx playwright test --headed
+bunx playwright test --headed
 ```
 
 ---
@@ -173,7 +173,7 @@ Tests run on every PR to `main`:
 ### Local Pre-Commit
 Add to `.git/hooks/pre-commit` to catch issues before push:
 ```bash
-npm run test:e2e -- --reporter=line
+bun run test:e2e -- --reporter=line
 ```
 
 ---
@@ -208,12 +208,12 @@ npm run test:e2e -- --reporter=line
 
 ### "Timeout waiting for http://localhost:5173"
 **Cause**: Dev server not running or slow startup  
-**Fix**: Ensure `npm run dev` is running in another terminal
+**Fix**: Ensure `bun run dev` is running in another terminal
 
 ### "Element not found" or "Timeout waiting for selector"
 **Cause**: Test selector doesn't match DOM  
 **Fix**: 
-1. Run test in debug mode: `npm run test:e2e:debug`
+1. Run test in debug mode: `bun run test:e2e:debug`
 2. Use Inspector to find correct selector
 3. Update test with new selector
 
@@ -263,7 +263,7 @@ Useful for post-incident analysis.
 - [x] Playwright config with Firefox support
 - [x] Mock WebSocket server (deterministic, no backend needed)
 - [x] 8 test cases covering happy paths + errors
-- [x] npm scripts: test:e2e, test:e2e:watch, test:e2e:debug
+- [x] Bun scripts: test:e2e, test:e2e:watch, test:e2e:debug
 - [x] Screenshots/videos on failure
 - [x] CI/CD ready (config present, no special setup needed)
 - [x] Documentation (this file + inline comments)
@@ -281,7 +281,7 @@ Useful for post-incident analysis.
 
 2. **Run Tests**:
    ```bash
-   npm run test:e2e
+   bun run test:e2e
    ```
 
 3. **If tests pass**: ✅ Phase 1 is complete, ready for Phase 2

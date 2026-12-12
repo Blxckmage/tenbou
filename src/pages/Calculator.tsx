@@ -424,8 +424,7 @@ function CalculatorWithGame({
           threshold: 1.0,
         },
       );
-
-      // eslint-disable-next-line react-hooks/refs
+      // oxlint-disable-next-line react/refs
       const resizeObserver = new ResizeObserver((entries) => {
         for (const entry of entries) {
           const height = entry.borderBoxSize[0].blockSize;

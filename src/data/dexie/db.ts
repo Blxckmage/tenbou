@@ -123,7 +123,7 @@ function defineSchema(target: Db) {
   // From here onwards, database updates may include settings changes.
   // Only use this if new fields were added. If old fields were changed, we need to be more specific.
   function updateSettings(old: { settings?: Partial<ScoreSettings> }) {
-    old.settings = { ...DefaultSettings, ...(old.settings ?? {}) };
+    old.settings = { ...DefaultSettings, ...old.settings };
   }
 
   target

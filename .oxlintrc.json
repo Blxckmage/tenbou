@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/only-export-components": "warn",
+    "typescript/no-explicit-any": "error",
+    // Pre-existing pattern in SeatLobby/Room: deriving state in an effect.
+    // Warn until those components are refactored to derive during render.
+    "react/set-state-in-effect": "warn"
+  },
+  "overrides": [
+    {
+      // commitlint.config.js declares `rules` twice (the later object wins);
+      // #34 leaves commitlint unchanged, so don't fail lint on it. Merging
+      // the keys is a separate fix: it would activate the dead type/scope
+      // enums, which have no scope valid for toolchain commits.
+      "files": ["commitlint.config.js"],
+      "rules": { "eslint/no-dupe-keys": "off" }
+    }
+  ],
+  "ignorePatterns": ["dist", "dev-dist", ".wrangler", "playwright-report", "test-results"],
+  "env": {
+    "builtin": true
+  }
+}

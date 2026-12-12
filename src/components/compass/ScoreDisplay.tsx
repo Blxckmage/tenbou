@@ -33,7 +33,7 @@ export default function ScoreDisplay({
   const [animDone, setAnimDone] = useState(false);
   useEffect(() => {
     if (oldScore !== score) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      // oxlint-disable-next-line react/set-state-in-effect
       setAnimDone(false);
     }
   }, [score, oldScore]);
@@ -187,7 +187,7 @@ function AnimatedIncrement({
       onDone?.();
     }
   };
-  // eslint-disable-next-line react-hooks/refs
+  // oxlint-disable-next-line react/refs
   window.requestAnimationFrame(step);
   return <span>{value}</span>;
 }

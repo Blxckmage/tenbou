@@ -22,11 +22,12 @@ deployments; the Worker answers CORS either way).
 - Cloudflare account; be logged in:
 
   ```bash
-  npx wrangler login
-  npx wrangler whoami   # confirm
+  bunx wrangler login
+  bunx wrangler whoami   # confirm
   ```
 
-- Node 26 (matches `.github/workflows/build.yaml`).
+- Bun 1.4.4 (the `packageManager` pin in `package.json`; CI reads it via
+  `oven-sh/setup-bun`).
 
 ## 1. Rate-limit KV namespace
 
@@ -36,8 +37,8 @@ the project account; on a **new** Cloudflare account, recreate the
 namespaces and paste the new IDs in:
 
 ```bash
-npx wrangler kv namespace create RATE_LIMIT
-npx wrangler kv namespace create RATE_LIMIT --preview
+bunx wrangler kv namespace create RATE_LIMIT
+bunx wrangler kv namespace create RATE_LIMIT --preview
 ```
 
 (If `wrangler.jsonc` still has empty IDs it will refuse to run any
@@ -49,9 +50,9 @@ restore it with the printed IDs filled in.)
 `dist/` must exist before deploying — the Worker uploads it as assets.
 
 ```bash
-npm test             # sanity: 117 tests
-npm run build        # tsc + vite → dist/
-npx wrangler deploy  # Worker + assets; prints the workers.dev URL
+bun run test         # sanity: 117 tests
+bun run build        # tsc + vite → dist/
+bunx wrangler deploy # Worker + assets; prints the workers.dev URL
 ```
 
 Redeploys are the same three commands. Front- and backend ship
@@ -76,7 +77,7 @@ sanma seeded via API, Lobby → Compass sync, a Pen-holder write landing
 on every Client, plus the protocol refusals):
 
 ```bash
-npm run test:live    # or dispatch the "Live Gate (manual)" workflow
+bun run test:live    # or dispatch the "Live Gate (manual)" workflow
                    # override target with LIVE_BASE_URL=...
 ```
 
@@ -96,10 +97,10 @@ create a room, claim a seat) is a welcome extra, not a requirement.
   AGPL-3.0 license text; keep both in any deployment.
 - **Rooms expire** after `ROOM_TTL_MS` of inactivity; an expired Room
   code tells joining Clients to start a new room.
-- **Local dev:** `npm run dev` for the frontend; `npx wrangler dev`
+- **Local dev:** `bun run dev` for the frontend; `bun run dev:worker`
   for the Worker (uses the preview KV namespace and serves `dist/` —
   rebuild after frontend changes, or point the dev frontend at the
-  Worker with `VITE_ROOM_SERVER_URL=http://localhost:8787 npm run dev`).
+  Worker with `VITE_ROOM_SERVER_URL=http://localhost:8787 bun run dev`).
 - **Custom domain:** add one to the Worker in the dashboard
   (Workers & Pages → tenbou-rooms → Settings → Domains & Routes);
   frontend and API move together since they share the origin.

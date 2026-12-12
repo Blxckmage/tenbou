@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Manual, non-blocking gate: real browser contexts against the deployed
 // Worker (see DEPLOYMENT.md). Deliberately not part of PR CI — it depends
 // on the production deployment and spends a few room creations per run.
-// Run with: npm run test:live   (or dispatch the Live workflow in CI)
+// Run with: bun run test:live   (or dispatch the Live workflow in CI)
 export default defineConfig({
   testDir: './tests/live',
   fullyParallel: false,

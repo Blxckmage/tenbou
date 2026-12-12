@@ -36,7 +36,7 @@ Also includes a reference for yaku and scoring.
 
 ## Shared Rooms
 
-`npm run dev:worker` starts the room server on port 8787. `npm run dev` proxies
+`bun run dev:worker` starts the room server on port 8787. `bun run dev` proxies
 `/rooms` to it, so phones on the same network can join a Room by link or code.
 Without the worker, the local Compass and Calculator work as before.
 
