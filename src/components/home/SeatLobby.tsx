@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { type Wind } from "../../../shared/room";
 import { getWindSymbolTranslated } from "../../lib/hand";
+import { windsForSeatCount } from "../../lib/seat";
 import Button from "../Button";
 
 export interface SeatLobbyProps {
@@ -14,6 +15,8 @@ export interface SeatLobbyProps {
   onSeatSelected: (seat: Wind) => void | Promise<void>;
   onGameReady: () => void;
   error?: string | null;
+  // Seats in this Game: three for sanma, four for yonma (GLOSSARY.md, `Seat`).
+  totalSeats?: 3 | 4;
 }
 
 export function SeatLobby({
@@ -24,6 +27,7 @@ export function SeatLobby({
   onSeatSelected,
   onGameReady,
   error: externalError,
+  totalSeats = 4,
 }: SeatLobbyProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -32,10 +36,10 @@ export function SeatLobby({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const seats: Wind[] = ["1", "2", "3", "4"];
+  const seats = windsForSeatCount(totalSeats);
   const occupiedCount = occupiedSeats.length;
-  const allSeatsOccupied = occupiedCount === 4;
-  const remainingSeats = 4 - occupiedCount;
+  const allSeatsOccupied = occupiedCount === totalSeats;
+  const remainingSeats = totalSeats - occupiedCount;
 
   // Clear error when externalError changes
   useEffect(() => {
@@ -122,7 +126,7 @@ export function SeatLobby({
 
       {/* Join Progress */}
       <div className="text-center">
-        <p className="text-lg font-semibold text-gray-900 dark:text-white">{t("home.joinProgress", { joined: occupiedCount, total: 4 })}</p>
+        <p className="text-lg font-semibold text-gray-900 dark:text-white">{t("home.joinProgress", { joined: occupiedCount, total: totalSeats })}</p>
         {userSeat && (
           <p className="text-sm text-gray-700 dark:text-gray-300">{t("home.youAre", { name: deviceNickname })}</p>
         )}

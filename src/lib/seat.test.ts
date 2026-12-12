@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { readDeviceSeat, writeDeviceSeat, isValidWind, clearDeviceSeat } from "./seat";
+import {
+  clearDeviceSeat,
+  isValidWind,
+  readDeviceSeat,
+  seatCountForScores,
+  windsForSeatCount,
+  writeDeviceSeat,
+} from "./seat";
 
 describe("readDeviceSeat / writeDeviceSeat", () => {
   it("writes a seat and reads it back", () => {
@@ -37,6 +44,20 @@ describe("isValidWind", () => {
     expect(isValidWind("5")).toBe(false);
     expect(isValidWind("")).toBe(false);
     expect(isValidWind("invalid")).toBe(false);
+  });
+});
+
+describe("windsForSeatCount / seatCountForScores", () => {
+  it("lists three Winds for a sanma Game and four for yonma", () => {
+    expect(windsForSeatCount(3)).toEqual(["1", "2", "3"]);
+    expect(windsForSeatCount(4)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("derives the Seat count from the Game's score count", () => {
+    expect(seatCountForScores(3)).toBe(3);
+    expect(seatCountForScores(4)).toBe(4);
+    // Not loaded yet: default to yonma rather than stranding a Room.
+    expect(seatCountForScores(undefined)).toBe(4);
   });
 });
 

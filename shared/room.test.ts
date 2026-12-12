@@ -876,6 +876,29 @@ describe("Seat selection (#21)", () => {
     });
   });
 
+  it("refuses the fourth Seat in a sanma Game, which has only three Seats", async () => {
+    const sanmaGame: Game = {
+      ...game,
+      scores: [25000, 25000, 25000],
+      riichi: [false, false, false],
+      settings: { ...DefaultSettings, sanma: "loss" },
+    };
+    const { join } = harness(sanmaGame);
+    const fourth = await join("Alice", "4");
+
+    expect(fourth.socket.received).toContainEqual({
+      t: "error",
+      code: "seat-taken",
+    });
+    expect(fourth.socket.received).toContainEqual({ t: "seats", seats: [] });
+
+    const third = await join("Bob", "3");
+    expect(third.socket.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: third.clientId, seat: "3" }],
+    });
+  });
+
   it("does not assign Seats without an explicit proposal", async () => {
     const { join, server } = harness();
     const first = await join("Alice");

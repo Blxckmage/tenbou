@@ -349,20 +349,6 @@ export async function handleRoomMessage(
       ];
     }
 
-    // Validate and assign seat if proposed. A Client without a Seat is a
-    // Viewer; nothing is auto-assigned, so every Seat is an explicit choice.
-    if (message.seat !== undefined) {
-      const isOccupied = Array.from(ctx.seats.values()).includes(message.seat);
-      if (isOccupied) {
-        return [
-          ...seatsDelivery(ctx.seats),
-          { target: client, message: { t: "error", code: "seat-taken" } },
-        ];
-      }
-      ctx.seats.set(client, message.seat);
-    }
-
-    await touchRoom(ctx);
     const game = await currentGame(ctx);
     if (!game) {
       return [
@@ -372,6 +358,26 @@ export async function handleRoomMessage(
         },
       ];
     }
+
+    // Validate and assign seat if proposed. A Client without a Seat is a
+    // Viewer; nothing is auto-assigned, so every Seat is an explicit choice.
+    // A Seat must also exist in this Game: a sanma Game has three Seats, so
+    // Seat "4" is refused exactly like an occupied Seat — the Lobby only
+    // shows Seats the Game actually has, and a stray Client cannot claim a
+    // phantom fourth Seat.
+    if (message.seat !== undefined) {
+      const isOccupied = Array.from(ctx.seats.values()).includes(message.seat);
+      const seatInGame = Number(message.seat) - 1 < game.scores.length;
+      if (isOccupied || !seatInGame) {
+        return [
+          ...seatsDelivery(ctx.seats),
+          { target: client, message: { t: "error", code: "seat-taken" } },
+        ];
+      }
+      ctx.seats.set(client, message.seat);
+    }
+
+    await touchRoom(ctx);
 
     return [
       ...expired,

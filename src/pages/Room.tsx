@@ -7,9 +7,8 @@ import Button from "../components/Button";
 import { SeatLobby } from "../components/home/SeatLobby";
 import { remoteRepository } from "../data/remote";
 import { readDeviceNickname } from "../lib/nickname";
-import { readDeviceSeat, writeDeviceSeat, isValidWind } from "../lib/seat";
+import { isValidWind, readDeviceSeat, seatCountForScores,writeDeviceSeat } from "../lib/seat";
 import { type CompassState } from "../lib/states";
-
 import { DbContext } from "../providers/DbProvider";
 import Compass from "./Compass";
 
@@ -34,6 +33,10 @@ function RoomView({ code }: { code: string }) {
   const status = repository.useStatus();
   const seatAssignments = repository.useSeats();
   const presence = repository.usePresence();
+  const game = repository.useGame(`room:${code}`);
+  // A sanma Game has three Seats, so its Lobby must complete at three —
+  // hardcoding four would strand a sanma Room in the Lobby forever.
+  const totalSeats = seatCountForScores(game?.ok ? game.value.scores.length : undefined);
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -66,8 +69,9 @@ function RoomView({ code }: { code: string }) {
       />
     );
   }
-  // Show SeatLobby if any seats are empty; show Compass if all 4 are occupied
-  const showSeatLobby = seatAssignments.length < 4;
+  // Show SeatLobby if any seats are empty; show Compass once every Seat in
+  // this Game (three for sanma, four for yonma) is occupied.
+  const showSeatLobby = seatAssignments.length < totalSeats;
 
   // Derive isPenHolder: check if current client holds the Pen
   const pen = repository.usePen();
@@ -95,6 +99,7 @@ function RoomView({ code }: { code: string }) {
         occupiedSeats={occupiedSeats}
         deviceNickname={deviceNickname}
         isPenHolder={isPenHolder}
+        totalSeats={totalSeats}
         error={seatError}
         onSeatSelected={(seat: Wind) => {
           setSeatError(null);
