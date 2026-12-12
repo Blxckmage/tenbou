@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # No Node floor: Vite/Vitest/Playwright declare Node engines, but all
+      # run on Bun's runtime (verified locally with no `node` on PATH).
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:

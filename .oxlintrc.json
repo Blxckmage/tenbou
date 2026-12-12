@@ -1,4 +1,9 @@
 {
+  // Replacement for eslint.config.js (#34). Deliberately NOT restored:
+  // type-aware rules (recommendedTypeChecked incl. no-deprecated and
+  // no-misused-promises) — accepted loss, strict `tsc -b` compensates;
+  // simple-import-sort/imports — no oxlint equivalent. react-refresh's
+  // only-export-components is restored below as warn.
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "unicorn", "oxc"],
   "categories": {

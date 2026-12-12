@@ -1,3 +1,4 @@
+# Keep in sync with `packageManager` in package.json (CI reads the pin itself).
 FROM oven/bun:1.4.4 AS build
 
 COPY package.json package.json
