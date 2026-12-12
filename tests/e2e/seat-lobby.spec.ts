@@ -110,7 +110,7 @@ test.describe('Seat Lobby E2E Tests', () => {
     // /back/i matches both the raw key and a future "Back" translation.
     await page.getByRole('button', { name: /back/i }).click();
 
-    await expect(page.locator('text=New Game')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=New Game').first()).toBeVisible({ timeout: 5000 });
     expect(page.url()).not.toContain(ROOM_CODE);
   });
 
