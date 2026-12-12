@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in this repo's GitHub Issues (`Blxckmage/mochiten`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in this repo's GitHub Issues (`Blxckmage/tenbou`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
