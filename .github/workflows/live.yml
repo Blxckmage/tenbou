@@ -16,10 +16,18 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # 22+: global WebSocket used by the protocol-refusal checks.
+          node-version: '22'
           cache: 'npm'
       - run: npm ci
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
       - name: Run live gate
         run: npm run test:live
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-test-results
+          path: test-results/
+          retention-days: 7

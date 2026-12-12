@@ -51,7 +51,17 @@ async function claimSeat(page: Page, windKanji: string, nickname: string) {
   await expect(seatButton(page, windKanji)).toBeDisabled({
     timeout: SYNC_TIMEOUT,
   });
-  await expect(seatButton(page, windKanji)).toContainText(nickname);
+  await expect(seatButton(page, windKanji)).toContainText(nickname, {
+    timeout: SYNC_TIMEOUT,
+  });
+}
+
+// The final claim fills the last Seat, so the Lobby unmounts straight
+// into the Compass — there is no stable "button shows my nickname" state
+// to assert on that Client.
+async function claimFinalSeat(page: Page, windKanji: string, seatCount: number) {
+  await seatButton(page, windKanji).click();
+  await expectCompass(page, seatCount);
 }
 
 async function expectCompass(page: Page, seatCount: number) {
@@ -167,10 +177,14 @@ test.describe('Live multi-client gate', () => {
         [NORTH, 'NorthLive'],
       ];
       const pages = [host];
-      for (const [kanji, nickname] of joiners) {
+      for (const [index, [kanji, nickname]] of joiners.entries()) {
         const page = await newClient(browser, contexts, nickname);
         await joinViaDialog(page, code, nickname);
-        await claimSeat(page, kanji, nickname);
+        if (index === joiners.length - 1) {
+          await claimFinalSeat(page, kanji, 4);
+        } else {
+          await claimSeat(page, kanji, nickname);
+        }
         pages.push(page);
       }
 
@@ -204,7 +218,11 @@ test.describe('Live multi-client gate', () => {
             timeout: SYNC_TIMEOUT,
           });
         }
-        await claimSeat(page, winds[i], nickname);
+        if (i === names.length - 1) {
+          await claimFinalSeat(page, winds[i], 3);
+        } else {
+          await claimSeat(page, winds[i], nickname);
+        }
       }
       for (const page of pages) {
         await expectCompass(page, 3);
