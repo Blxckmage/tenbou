@@ -42,49 +42,72 @@ function json(value: unknown, status = 200): Response {
   });
 }
 
+// The deployed frontend (Cloudflare Pages) and this Worker
+// (workers.dev) are different origins, so browser calls to POST /rooms
+// need CORS. The Room Code is the only credential and no cookies are
+// involved, so a wildcard origin is safe here. WebSocket upgrades are
+// not subject to CORS and pass through untouched either way.
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (request.method === "POST" && url.pathname === "/rooms") {
-      // Rate limit: extract client IP from CF-Connecting-IP header
-      const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
-      const allowed = await checkRateLimit(clientIp, env);
-
-      if (!allowed) {
-        return new Response(
-          JSON.stringify({ error: "Rate limit exceeded. Max 10 rooms per hour." }),
-          { status: 429, headers: { "content-type": "application/json" } },
-        );
-      }
-
-      let game: unknown;
-      try {
-        game = await request.json();
-      } catch {
-        return new Response("Invalid JSON", { status: 400 });
-      }
-      if (!isGame(game)) {
-        return new Response("Invalid Game", { status: 400 });
-      }
-      const code = generateRoomCode();
-      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-      const init = await stub.fetch("https://room/init", {
-        method: "POST",
-        body: JSON.stringify(game),
-      });
-      return init.ok
-        ? json({ code })
-        : new Response("Room conflict", { status: 409 });
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
-
-    const match = url.pathname.match(/^\/rooms\/([^/]+)(\/ws)?$/);
-    if (!match || !isRoomCode(match[1])) {
-      return new Response("Not found", { status: 404 });
+    const response = await handleRoomRequest(request, env);
+    const wrapped = new Response(response.body, response);
+    for (const [name, value] of Object.entries(CORS_HEADERS)) {
+      wrapped.headers.set(name, value);
     }
-    return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request);
+    return wrapped;
   },
 };
+
+async function handleRoomRequest(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (request.method === "POST" && url.pathname === "/rooms") {
+    // Rate limit: extract client IP from CF-Connecting-IP header
+    const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const allowed = await checkRateLimit(clientIp, env);
+
+    if (!allowed) {
+      return new Response(
+        JSON.stringify({ error: "Rate limit exceeded. Max 10 rooms per hour." }),
+        { status: 429, headers: { "content-type": "application/json" } },
+      );
+    }
+
+    let game: unknown;
+    try {
+      game = await request.json();
+    } catch {
+      return new Response("Invalid JSON", { status: 400 });
+    }
+    if (!isGame(game)) {
+      return new Response("Invalid Game", { status: 400 });
+    }
+    const code = generateRoomCode();
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const init = await stub.fetch("https://room/init", {
+      method: "POST",
+      body: JSON.stringify(game),
+    });
+    return init.ok
+      ? json({ code })
+      : new Response("Room conflict", { status: 409 });
+  }
+
+  const match = url.pathname.match(/^\/rooms\/([^/]+)(\/ws)?$/);
+  if (!match || !isRoomCode(match[1])) {
+    return new Response("Not found", { status: 404 });
+  }
+  return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request);
+}
 
 export class Room {
   private state: DurableObjectState;
