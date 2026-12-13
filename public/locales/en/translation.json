@@ -159,6 +159,9 @@
     "roomDoesNotExist": "Room {{code}} does not exist.",
     "roomExpired": "Room {{code}} has expired after being idle. Start a new Room to keep playing.",
     "roomUnavailable": "Could not reach Room {{code}}.",
+    "roomProtocolMismatch": "This Room was updated. Please reload to continue.",
+    "nicknameRequired": "Enter a Nickname to join this Room.",
+    "reload": "Reload",
     "backToCompass": "Back to Compass",
     "shareRoom": "Share Room",
     "roomCode": "Room Code",
@@ -216,7 +219,10 @@
   },
   "pen": {
     "heldBy": "Pen held by {{holder}}",
-    "takeOver": "Take over"
+    "takeOver": "Take over",
+    "lostTo": "{{holder}} took the Pen",
+    "superseded": "Superseded by your newer request",
+    "youHold": "You hold the Pen"
   },
   "presence": {
     "title": "{{count}} phone(s) connected"
