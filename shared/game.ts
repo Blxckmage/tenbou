@@ -6,6 +6,8 @@ import { Schema } from "effect";
 export const WindSchema = Schema.Literal("1", "2", "3", "4");
 export type Wind = typeof WindSchema.Type;
 
+// Intentional tightening (#32): settings flags are runtime-validated here;
+// the previous hand-rolled check accepted missing/non-boolean flags.
 export const ScoreSettingsSchema = Schema.Struct({
   noYakuFu: Schema.Boolean,
   noYakuDora: Schema.Boolean,

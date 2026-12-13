@@ -62,7 +62,7 @@ export type PresenceEntry = typeof PresenceEntrySchema.Type;
 export const ClientRoomMessageSchema = Schema.Union(
   Schema.Struct({
     t: Schema.Literal("hello"),
-    protocol: Schema.Number,
+    protocol: Schema.Int,
     nickname: Schema.optional(Schema.String),
     seat: Schema.optional(WindSchema),
   }).pipe(Schema.mutable),
@@ -70,12 +70,12 @@ export const ClientRoomMessageSchema = Schema.Union(
   Schema.Struct({
     t: Schema.Literal("mutate"),
     game: GameSchema,
-    version: Schema.optional(Schema.Number),
+    version: Schema.optional(Schema.Int),
   }).pipe(Schema.mutable),
   Schema.Struct({
     t: Schema.Literal("one-tap"),
     game: GameSchema,
-    version: Schema.optional(Schema.Number),
+    version: Schema.optional(Schema.Int),
   }).pipe(Schema.mutable),
   Schema.Struct({ t: Schema.Literal("release") }).pipe(Schema.mutable),
   Schema.Struct({ t: Schema.Literal("heartbeat") }).pipe(Schema.mutable),
@@ -113,7 +113,7 @@ export const ServerRoomMessageSchema = Schema.Union(
   }).pipe(Schema.mutable),
   Schema.Struct({
     t: Schema.Literal("version"),
-    version: Schema.Number,
+    version: Schema.Int,
   }).pipe(Schema.mutable),
   Schema.Struct({
     t: Schema.Literal("pen"),
