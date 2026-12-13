@@ -1,4 +1,6 @@
-import { type Game, isGame, type Wind } from "./game";
+import { Schema } from "effect";
+
+import { GameSchema, type Game, WindSchema, type Wind } from "./game";
 
 // Seats are now delivered as a full snapshot and every Client may see every
 // Seat, so older Clients would reject the new message. They must reload.
@@ -37,95 +39,112 @@ export type ClientId = string;
 // A Seat is one player position in a Game, with a wind and a score
 // (GLOSSARY.md, `Seat`): three seats for sanma ("3"), four for yonma ("4").
 // A Client (one phone) owns the Seat it chooses; a Client is not a Seat.
-export interface SeatAssignment {
-  readonly clientId: ClientId;
-  readonly seat: Wind;
-}
+export const SeatAssignmentSchema = Schema.Struct({
+  clientId: Schema.String,
+  seat: WindSchema,
+});
+export type SeatAssignment = typeof SeatAssignmentSchema.Type;
 
-export function isSeatAssignment(value: unknown): value is SeatAssignment {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const assignment = value as Record<string, unknown>;
-  return (
-    typeof assignment.clientId === "string" &&
-    (assignment.seat === "1" ||
-      assignment.seat === "2" ||
-      assignment.seat === "3" ||
-      assignment.seat === "4")
-  );
-}
+export const isSeatAssignment: (value: unknown) => value is SeatAssignment =
+  Schema.is(SeatAssignmentSchema);
 
 // A Nickname is a device-remembered label for a Client. It is not an account
 // or a Seat, and it never carries a permission. It only labels presence and
 // the Pen holder so the table can tell the phones apart.
 export type Nickname = string;
 
-export interface PresenceEntry {
-  clientId: ClientId;
-  nickname: Nickname;
-}
+export const PresenceEntrySchema = Schema.Struct({
+  clientId: Schema.String,
+  nickname: Schema.String,
+}).pipe(Schema.mutable);
+export type PresenceEntry = typeof PresenceEntrySchema.Type;
 
-export type ClientRoomMessage =
-  | { t: "hello"; protocol: number; nickname?: Nickname; seat?: Wind }
-  | { t: "acquire" }
-  | { t: "mutate"; game: Game; version?: number }
-  | { t: "one-tap"; game: Game; version?: number }
-  | { t: "release" }
-  | { t: "heartbeat" }
-  | { t: "takeover"; from: ClientId | null };
+export const ClientRoomMessageSchema = Schema.Union(
+  Schema.Struct({
+    t: Schema.Literal("hello"),
+    protocol: Schema.Number,
+    nickname: Schema.optional(Schema.String),
+    seat: Schema.optional(WindSchema),
+  }).pipe(Schema.mutable),
+  Schema.Struct({ t: Schema.Literal("acquire") }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("mutate"),
+    game: GameSchema,
+    version: Schema.optional(Schema.Number),
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("one-tap"),
+    game: GameSchema,
+    version: Schema.optional(Schema.Number),
+  }).pipe(Schema.mutable),
+  Schema.Struct({ t: Schema.Literal("release") }).pipe(Schema.mutable),
+  Schema.Struct({ t: Schema.Literal("heartbeat") }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("takeover"),
+    from: Schema.Union(Schema.String, Schema.Null),
+  }).pipe(Schema.mutable),
+);
+export type ClientRoomMessage = typeof ClientRoomMessageSchema.Type;
 
-export type RoomErrorCode =
-  | "room-not-found"
-  | "room-expired"
-  | "invalid-message"
-  | "protocol-mismatch"
-  | "seat-taken";
+export const RoomErrorCodeSchema = Schema.Literal(
+  "room-not-found",
+  "room-expired",
+  "invalid-message",
+  "protocol-mismatch",
+  "seat-taken",
+);
+export type RoomErrorCode = typeof RoomErrorCodeSchema.Type;
 
-export type ServerRoomMessage =
-  | { t: "welcome"; clientId: ClientId }
-  | { t: "presence"; clients: PresenceEntry[] }
-  | { t: "state"; game: Game; pen: ClientId | null }
-  | { t: "version"; version: number }
-  | { t: "pen"; holder: ClientId | null }
-  | { t: "blocked"; holder: ClientId | null }
-  | { t: "pen-lost"; winner: ClientId }
-  | { t: "seats"; seats: SeatAssignment[] }
-  | { t: "error"; code: RoomErrorCode };
+const ClientIdOrNullSchema = Schema.Union(Schema.String, Schema.Null);
 
-export function isClientRoomMessage(
+export const ServerRoomMessageSchema = Schema.Union(
+  Schema.Struct({
+    t: Schema.Literal("welcome"),
+    clientId: Schema.String,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("presence"),
+    clients: Schema.mutable(Schema.Array(PresenceEntrySchema)),
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("state"),
+    game: GameSchema,
+    pen: ClientIdOrNullSchema,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("version"),
+    version: Schema.Number,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("pen"),
+    holder: ClientIdOrNullSchema,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("blocked"),
+    holder: ClientIdOrNullSchema,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("pen-lost"),
+    winner: Schema.String,
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("seats"),
+    seats: Schema.mutable(Schema.Array(SeatAssignmentSchema)),
+  }).pipe(Schema.mutable),
+  Schema.Struct({
+    t: Schema.Literal("error"),
+    code: RoomErrorCodeSchema,
+  }).pipe(Schema.mutable),
+);
+export type ServerRoomMessage = typeof ServerRoomMessageSchema.Type;
+
+export const isClientRoomMessage: (
   value: unknown,
-): value is ClientRoomMessage {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const message = value as Record<string, unknown>;
-  if (message.t === "hello") {
-    return (
-      typeof message.protocol === "number" &&
-      (message.nickname === undefined || typeof message.nickname === "string") &&
-      (message.seat === undefined ||
-        message.seat === "1" ||
-        message.seat === "2" ||
-        message.seat === "3" ||
-        message.seat === "4")
-    );
-  }
-  if (message.t === "mutate" || message.t === "one-tap") {
-    return (
-      isGame(message.game) &&
-      (message.version === undefined || typeof message.version === "number")
-    );
-  }
-  if (message.t === "takeover") {
-    return message.from === null || typeof message.from === "string";
-  }
-  return (
-    message.t === "acquire" ||
-    message.t === "release" ||
-    message.t === "heartbeat"
-  );
-}
+) => value is ClientRoomMessage = Schema.is(ClientRoomMessageSchema);
+
+export const isServerRoomMessage: (
+  value: unknown,
+) => value is ServerRoomMessage = Schema.is(ServerRoomMessageSchema);
 
 export interface RoomStore {
   get: () => Promise<Game | undefined>;

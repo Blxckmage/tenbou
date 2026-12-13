@@ -5,6 +5,7 @@ import {
   generateRoomCode,
   isClientRoomMessage,
   isRoomCode,
+  isServerRoomMessage,
   nicknameOf,
   ROOM_CODE_ALPHABET,
   ROOM_PROTOCOL_VERSION,
@@ -194,6 +195,33 @@ describe("room protocol", () => {
     expect(
       isClientRoomMessage({ t: "mutate", game: { ...game, scores: "oops" } }),
     ).toBe(false);
+  });
+
+  it("validates server messages at the Schema boundary", () => {
+    const valid: unknown[] = [
+      { t: "welcome", clientId: "phone-1" },
+      { t: "presence", clients: [{ clientId: "phone-1", nickname: "Alice" }] },
+      { t: "state", game, pen: null },
+      { t: "version", version: 2 },
+      { t: "pen", holder: "phone-1" },
+      { t: "blocked", holder: null },
+      { t: "pen-lost", winner: "phone-2" },
+      { t: "seats", seats: [{ clientId: "phone-1", seat: "1" }] },
+      { t: "error", code: "seat-taken" },
+    ];
+    for (const message of valid) {
+      expect(isServerRoomMessage(message)).toBe(true);
+    }
+    const invalid: unknown[] = [
+      { t: "state", game: { ...game, round: 1.5 }, pen: null },
+      { t: "presence", clients: [{ clientId: "phone-1" }] },
+      { t: "seats", seats: [{ clientId: "phone-1", seat: "5" }] },
+      { t: "error", code: "nope" },
+      { t: "nope" },
+    ];
+    for (const message of invalid) {
+      expect(isServerRoomMessage(message)).toBe(false);
+    }
   });
 
   it("names an unknown protocol version instead of half-working", async () => {
