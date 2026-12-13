@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { Effect, Option as EffectOption } from "effect";
+import { Data, Effect, Option as EffectOption } from "effect";
 
 import { type Game, type ScoreSettings } from "../../shared/game";
 import {
   type ClientRoomMessage,
   isRoomCode,
+  isServerRoomMessage,
   PEN_HEARTBEAT_MS,
   type PenResult,
   type PenView,
@@ -16,11 +17,7 @@ import {
 } from "../../shared/room";
 import { readDeviceNickname } from "../lib/nickname";
 import { none, type Option, some } from "../lib/option";
-import {
-  StorageError,
-  type IRepository,
-  type SeatAssignment,
-} from "./interfaces";
+import { type IRepository, type SeatAssignment } from "./interfaces";
 
 export type RoomStatus =
   | { t: "connecting" }
@@ -45,27 +42,54 @@ export function roomLink(code: string): string {
   return `${window.location.origin}${window.location.pathname}#/room/${code}`;
 }
 
-export async function createRoom(game: Game): Promise<string> {
-  const response = await fetch(`${serverUrl()}/rooms`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(game),
+export class RoomCreationFailed extends Data.TaggedError(
+  "RoomCreationFailed",
+)<{
+  readonly status: number;
+}> {}
+
+export class RoomInvalidCode extends Data.TaggedError("RoomInvalidCode") {}
+
+export type RoomCreationError = RoomCreationFailed | RoomInvalidCode;
+
+// A pending request cancelled by a close, replacement, or socket drop. This
+// never escapes the repository: boundary methods map it back to the
+// behaviour the old synthetic blocked message produced (#39, Q18).
+class RequestCancelled extends Data.TaggedError("RequestCancelled") {}
+
+export const createRoom = (
+  game: Game,
+): Effect.Effect<string, RoomCreationError> =>
+  Effect.gen(function* () {
+    const response = yield* Effect.tryPromise({
+      try: () =>
+        fetch(`${serverUrl()}/rooms`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(game),
+        }),
+      catch: () => new RoomCreationFailed({ status: 0 }),
+    });
+    if (!response.ok) {
+      return yield* Effect.fail(
+        new RoomCreationFailed({ status: response.status }),
+      );
+    }
+    const body: unknown = yield* Effect.tryPromise({
+      try: () => response.json(),
+      catch: () => new RoomInvalidCode(),
+    });
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("code" in body) ||
+      typeof body.code !== "string" ||
+      !isRoomCode(body.code)
+    ) {
+      return yield* Effect.fail(new RoomInvalidCode());
+    }
+    return body.code;
   });
-  if (!response.ok) {
-    throw new Error(`Room creation failed (${response.status})`);
-  }
-  const body: unknown = await response.json();
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    !("code" in body) ||
-    typeof body.code !== "string" ||
-    !isRoomCode(body.code)
-  ) {
-    throw new Error("Room creation returned an invalid code");
-  }
-  return body.code;
-}
 
 export function remoteRepository(code: string, proposedSeat?: Wind): RoomRepository {
   let snapshot: Option<Game> | null = null;
@@ -85,6 +109,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   let pending: {
     accept: (message: ServerRoomMessage) => boolean;
     resolve: (message: ServerRoomMessage) => void;
+    reject: (error: RequestCancelled) => void;
   } | null = null;
   // An action can be cancelled before its acquire reaches the server. Release
   // as soon as that grant lands so a cancelled action never leaves the Pen held.
@@ -129,59 +154,55 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   });
 
   const process = (message: ServerRoomMessage) => {
-    if (message.t === "welcome") {
-      setPen({ ...pen, clientId: message.clientId });
-      return;
-    }
-    if (message.t === "presence") {
-      presence = message.clients;
-      notify();
-      return;
-    }
-    if (message.t === "version") {
-      version = message.version;
-      return;
-    }
-    if (message.t === "state") {
-      // A refusal is delivered as state too: replacing the view is the only
-      // response to a stale write, so no retry is ever attempted here.
-      update(some(message.game), { t: "connected" });
-      setPen({ ...pen, ...penFromHolder(message.pen) });
-      return;
-    }
-    if (message.t === "pen") {
-      setPen({ ...pen, ...penFromHolder(message.holder) });
-      return;
-    }
-    if (message.t === "blocked") {
-      setPen({ ...pen, deniedBy: message.holder });
-      return;
-    }
-    if (message.t === "pen-lost") {
-      setPen({ ...pen, holder: message.winner, deniedBy: message.winner });
-      return;
-    }
-    // A Seat snapshot replaces the previous list, so a Client that left frees
-    // its Seat everywhere.
-    if (message.t === "seats") {
-      seatAssignments = message.seats;
-      notify();
-      return;
-    }
-    if (message.code === "room-not-found") {
-      failed = true;
-      update(none(), { t: "not-found" });
-      socket?.close();
-    } else if (message.code === "room-expired") {
-      failed = true;
-      update(none(), { t: "expired" });
-      socket?.close();
-    } else if (message.code === "seat-taken") {
-      // Keep the repository alive and let the Lobby ask for another Seat; the
-      // next proposal creates a fresh repository anyway.
-      update(snapshot ?? none(), { t: "seat-taken" });
-    } else {
-      update(snapshot ?? none(), { t: "error" });
+    switch (message.t) {
+      case "welcome":
+        setPen({ ...pen, clientId: message.clientId });
+        return;
+      case "presence":
+        presence = message.clients;
+        notify();
+        return;
+      case "version":
+        version = message.version;
+        return;
+      case "state":
+        // A refusal is delivered as state too: replacing the view is the only
+        // response to a stale write, so no retry is ever attempted here.
+        update(some(message.game), { t: "connected" });
+        setPen({ ...pen, ...penFromHolder(message.pen) });
+        return;
+      case "pen":
+        setPen({ ...pen, ...penFromHolder(message.holder) });
+        return;
+      case "blocked":
+        setPen({ ...pen, deniedBy: message.holder });
+        return;
+      case "pen-lost":
+        setPen({ ...pen, holder: message.winner, deniedBy: message.winner });
+        return;
+      // A Seat snapshot replaces the previous list, so a Client that left
+      // frees its Seat everywhere.
+      case "seats":
+        seatAssignments = message.seats;
+        notify();
+        return;
+      case "error":
+        if (message.code === "room-not-found") {
+          failed = true;
+          update(none(), { t: "not-found" });
+          socket?.close();
+        } else if (message.code === "room-expired") {
+          failed = true;
+          update(none(), { t: "expired" });
+          socket?.close();
+        } else if (message.code === "seat-taken") {
+          // Keep the repository alive and let the Lobby ask for another Seat;
+          // the next proposal creates a fresh repository anyway.
+          update(snapshot ?? none(), { t: "seat-taken" });
+        } else {
+          update(snapshot ?? none(), { t: "error" });
+        }
+        return;
     }
   };
 
@@ -219,12 +240,16 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       if (socket !== next) {
         return;
       }
-      let message: ServerRoomMessage;
+      let parsed: unknown;
       try {
-        message = JSON.parse(event.data as string) as ServerRoomMessage;
+        parsed = JSON.parse(event.data as string);
       } catch {
         return;
       }
+      if (!isServerRoomMessage(parsed)) {
+        return;
+      }
+      const message = parsed;
       process(message);
       if (pending?.accept(message)) {
         const { resolve } = pending;
@@ -240,7 +265,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       // heartbeat, or leave a write pending while the socket is gone.
       setPen({ ...pen, holder: null, deniedBy: null });
       if (pending != null) {
-        pending.resolve({ t: "blocked", holder: null });
+        pending.reject(new RequestCancelled());
         pending = null;
       }
       if (snapshot?.ok) {
@@ -274,20 +299,31 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     message: ClientRoomMessage,
     accept: (reply: ServerRoomMessage) => boolean,
     allowQueue = true,
-  ): Promise<ServerRoomMessage> => {
+  ): Effect.Effect<ServerRoomMessage, RequestCancelled> => {
     ensureConnected();
     // Mutations are never queued while disconnected: #1 forbids replayed writes.
     if (!allowQueue && socket?.readyState !== WebSocket.OPEN) {
-      return Promise.resolve<ServerRoomMessage>({ t: "blocked", holder: null });
+      return Effect.succeed<ServerRoomMessage>({ t: "blocked", holder: null });
     }
-    return new Promise((resolve) => {
-      pending?.resolve({ t: "blocked", holder: null });
-      pending = { accept, resolve };
+    return Effect.async<ServerRoomMessage, RequestCancelled>((resume) => {
+      pending?.reject(new RequestCancelled());
+      const entry = {
+        accept,
+        resolve: (reply: ServerRoomMessage) =>
+          resume(Effect.succeed(reply)),
+        reject: (error: RequestCancelled) => resume(Effect.fail(error)),
+      };
+      pending = entry;
       if (socket?.readyState === WebSocket.OPEN) {
         send(message);
       } else {
         queued.push(message);
       }
+      return Effect.sync(() => {
+        if (pending === entry) {
+          pending = null;
+        }
+      });
     });
   };
 
@@ -301,113 +337,131 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     reply.t === "blocked" ||
     (reply.t === "state" && pen.clientId != null && reply.pen === pen.clientId);
 
-  const sendRelease = async () => {
-    await request({ t: "release" }, (reply) => reply.t === "pen");
-  };
+  const toEffectOption = <A>(option: Option<A>) =>
+    option.ok ? EffectOption.some(option.value) : EffectOption.none();
 
-  const getGame = async (): Promise<Option<Game>> => {
-    ensureConnected();
-    if (
-      status.t === "not-found" ||
-      status.t === "expired" ||
-      status.t === "error"
-    ) {
-      return snapshot ?? none();
-    }
-    if (snapshot != null) {
-      return snapshot;
-    }
-    return new Promise((resolve) => {
+  const sendRelease = () =>
+    Effect.catchAll(
+      request({ t: "release" }, (reply) => reply.t === "pen"),
+      () => Effect.void,
+    );
+
+  const getGameEffect = (): Effect.Effect<
+    EffectOption.Option<Game>,
+    never
+  > =>
+    Effect.async((resume) => {
+      ensureConnected();
+      if (
+        status.t === "not-found" ||
+        status.t === "expired" ||
+        status.t === "error"
+      ) {
+        resume(Effect.succeed(toEffectOption(snapshot ?? none())));
+        return;
+      }
+      if (snapshot != null) {
+        resume(Effect.succeed(toEffectOption(snapshot)));
+        return;
+      }
       const unsubscribe = subscribe(() => {
         if (snapshot != null) {
           unsubscribe();
-          resolve(snapshot);
+          resume(Effect.succeed(toEffectOption(snapshot)));
         } else if (
           status.t === "not-found" ||
           status.t === "expired" ||
           status.t === "error"
         ) {
           unsubscribe();
-          resolve(none());
+          resume(Effect.succeed(EffectOption.none()));
         }
       });
+      return Effect.sync(unsubscribe);
     });
-  };
 
-  const setGame = async (_id: string, game: Game): Promise<void> => {
+  const setGameEffect = (_id: string, game: Game) =>
     // Every write names the Version this Client's Game was based on. The
-    // server refuses it if another write has landed in the meantime.
-    await request(
-      holdsPen()
-        ? { t: "mutate", game, version }
-        : { t: "one-tap", game, version },
-      (reply) => reply.t === "state" || reply.t === "blocked",
-      false,
-    );
-  };
-
-  const getSettingsAsync = async (): Promise<Option<ScoreSettings>> => {
-    const game = await getGame();
-    return game.ok ? some(game.value.settings) : none();
-  };
-  const setSettingsAsync = async (
-    id: string,
-    settings: ScoreSettings,
-  ): Promise<void> => {
-    const game = await getGame();
-    if (game.ok) {
-      await setGame(id, { ...game.value, settings });
-    }
-  };
-  const acquirePenAsync = async (): Promise<PenResult> => {
-    releaseOnGrant = false;
-    const result = penReply(
-      await request({ t: "acquire" }, (reply) => granted(reply)),
-    );
-    if (result.ok && releaseOnGrant) {
-      setPen({ ...pen, holder: null, deniedBy: null });
-      await sendRelease();
-    }
-    return result;
-  };
-  const releasePenAsync = async (): Promise<void> => {
-    if (!holdsPen()) {
-      // Keep the observed holder visible: a Viewer cancelling an action was
-      // never granted the Pen, and the holder may still be using it.
-      releaseOnGrant = true;
-      return;
-    }
-    setPen({ ...pen, holder: null, deniedBy: null });
-    await sendRelease();
-  };
-  const takeOverPenAsync = async (): Promise<PenResult> => {
-    return penReply(
-      await request({ t: "takeover", from: pen.holder }, (reply) =>
-        granted(reply),
+    // server refuses it if another write has landed in the meantime. A
+    // cancelled write resolves silently, as the blocked sentinel did.
+    Effect.catchAll(
+      request(
+        holdsPen()
+          ? { t: "mutate", game, version }
+          : { t: "one-tap", game, version },
+        (reply) => reply.t === "state" || reply.t === "blocked",
+        false,
       ),
+      () => Effect.void,
     );
-  };
 
-  // Signature shim for the Effect interface (#39 dexie step): the promise
-  // helpers above never reject, so StorageError is unreachable here; the
-  // remote step replaces these bodies with Effect flows directly.
-  const asEffect = <A>(promise: Promise<A>) =>
-    Effect.tryPromise({
-      try: () => promise,
-      catch: (cause) => new StorageError({ cause }),
+  const getSettingsEffect = () =>
+    Effect.map(getGameEffect(), (game) =>
+      EffectOption.map(game, (g) => g.settings),
+    );
+
+  const setSettingsEffect = (id: string, settings: ScoreSettings) =>
+    Effect.gen(function* () {
+      const game = yield* getGameEffect();
+      if (EffectOption.isSome(game)) {
+        yield* setGameEffect(id, { ...game.value, settings });
+      }
     });
-  const toEffectOption = <A>(option: Option<A>) =>
-    option.ok ? EffectOption.some(option.value) : EffectOption.none();
+
+  // Cancellation maps back to the blocked reply the sentinel used to
+  // synthesize, preserving penReply's observable behaviour (#39, Q18).
+  const cancelledAsBlocked = (
+    effect: Effect.Effect<ServerRoomMessage, RequestCancelled>,
+  ) =>
+    Effect.catchAll(effect, () =>
+      Effect.succeed<ServerRoomMessage>({ t: "blocked", holder: null }),
+    );
+
+  const acquirePenEffect = () =>
+    Effect.gen(function* () {
+      releaseOnGrant = false;
+      const result = penReply(
+        yield* cancelledAsBlocked(
+          request({ t: "acquire" }, (reply) => granted(reply)),
+        ),
+      );
+      if (result.ok && releaseOnGrant) {
+        setPen({ ...pen, holder: null, deniedBy: null });
+        yield* sendRelease();
+      }
+      return result;
+    });
+
+  const releasePenEffect = () =>
+    Effect.gen(function* () {
+      if (!holdsPen()) {
+        // Keep the observed holder visible: a Viewer cancelling an action
+        // was never granted the Pen, and the holder may still be using it.
+        releaseOnGrant = true;
+        return;
+      }
+      setPen({ ...pen, holder: null, deniedBy: null });
+      yield* sendRelease();
+    });
+
+  const takeOverPenEffect = () =>
+    Effect.gen(function* () {
+      return penReply(
+        yield* cancelledAsBlocked(
+          request({ t: "takeover", from: pen.holder }, (reply) =>
+            granted(reply),
+          ),
+        ),
+      );
+    });
 
   return {
-    getGame: (_id: string) =>
-      Effect.map(asEffect(getGame()), toEffectOption),
-    setGame: (id: string, game: Game) => asEffect(setGame(id, game)),
+    getGame: (_id: string) => getGameEffect(),
+    setGame: (id: string, game: Game) => setGameEffect(id, game),
     useGame: () => useSyncExternalStore(subscribe, () => snapshot),
-    getSettings: () =>
-      Effect.map(asEffect(getSettingsAsync()), toEffectOption),
+    getSettings: () => getSettingsEffect(),
     setSettings: (id: string, settings: ScoreSettings) =>
-      asEffect(setSettingsAsync(id, settings)),
+      setSettingsEffect(id, settings),
     useSettings() {
       const game = useSyncExternalStore(subscribe, () => snapshot);
       return game == null ? null : game.ok ? some(game.value.settings) : none();
@@ -424,9 +478,9 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     getSeat: (clientId: string) => seatAssignments.find((s) => s.clientId === clientId),
     useSeat: (clientId: string) =>
       useSyncExternalStore(subscribe, () => seatAssignments.find((s) => s.clientId === clientId)),
-    acquirePen: () => asEffect(acquirePenAsync()),
-    releasePen: () => asEffect(releasePenAsync()),
-    takeOverPen: () => asEffect(takeOverPenAsync()),
+    acquirePen: () => acquirePenEffect(),
+    releasePen: () => releasePenEffect(),
+    takeOverPen: () => takeOverPenEffect(),
     useStatus: () => useSyncExternalStore(subscribe, () => status),
     getStatus: () => status,
     close(): void {
@@ -440,7 +494,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         heartbeat = undefined;
       }
       if (pending != null) {
-        pending.resolve({ t: "blocked", holder: null });
+        pending.reject(new RequestCancelled());
         pending = null;
       }
       queued.length = 0;

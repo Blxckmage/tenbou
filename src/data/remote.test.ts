@@ -337,9 +337,9 @@ describe("starting a new Game from inside a Room", () => {
       round: 2,
       scores: [30000, 24000, 21000, 25000],
     };
-    const oldCode = await createRoomOnServer(current);
+    const oldCode = await Effect.runPromise(createRoomOnServer(current));
     const fresh = newGame(current.settings);
-    const newCode = await createRoomOnServer(fresh);
+    const newCode = await Effect.runPromise(createRoomOnServer(fresh));
 
     expect(newCode).not.toBe(oldCode);
     expect(roomLink(newCode)).toContain(newCode);

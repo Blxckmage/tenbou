@@ -64,7 +64,7 @@ export function NewCompassDialog({
       }
       setNickname(label);
       try {
-        const code = await createRoom(game);
+        const code = await Effect.runPromise(createRoom(game));
         void navigate(`/room/${code}`, {
           state: { created: true, showSeatLobby: true },
           replace: true,
