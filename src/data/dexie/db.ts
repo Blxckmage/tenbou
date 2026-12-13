@@ -17,7 +17,12 @@ import {
 } from "../interfaces";
 
 // Local mode owns the Game outright: no Pen UI, no blocking, no heartbeat.
-const heldPen: PenView = { holder: "local", clientId: "local", deniedBy: null };
+const heldPen: PenView = {
+  holder: "local",
+  clientId: "local",
+  deniedBy: null,
+  lostPenTo: null,
+};
 // No Room means no other phones: there is no presence list to show locally.
 const noPresence: PresenceEntry[] = [];
 

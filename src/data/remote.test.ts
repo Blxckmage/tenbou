@@ -89,6 +89,7 @@ class FakeWebSocket {
   static CLOSED = 3;
 
   readyState = FakeWebSocket.CONNECTING;
+  sent: string[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
@@ -114,6 +115,7 @@ class FakeWebSocket {
   }
 
   send(data: string) {
+    this.sent.push(data);
     const server = this.server;
     queueMicrotask(() => {
       if (server) {
@@ -175,15 +177,22 @@ const opened: RoomRepository[] = [];
 // A Nickname belongs to a device, so each Client in a test needs its own
 // localStorage value before its socket opens and sends hello.
 function rememberNickname(nickname: string | undefined): void {
+  let stored = nickname;
   vi.stubGlobal(
     "localStorage",
     nickname === undefined
       ? undefined
       : {
           getItem: (key: string) =>
-            key === NICKNAME_STORAGE_KEY ? nickname : null,
-          setItem: () => {},
-          removeItem: () => {},
+            key === NICKNAME_STORAGE_KEY ? (stored ?? null) : null,
+          setItem: (key: string, value: string) => {
+            if (key === NICKNAME_STORAGE_KEY) {
+              stored = value;
+            }
+          },
+          removeItem: () => {
+            stored = undefined;
+          },
         },
   );
 }
@@ -451,6 +460,41 @@ describe("the Pen at the repository seam", () => {
     );
   });
 
+  it("marks the Pen as lost for its previous holder and clears the mark on the next grant", async () => {
+    createRoom("ABCDEF");
+    const holder = connect("ABCDEF");
+    const viewer = connect("ABCDEF");
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(viewer.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
+
+    expect(await Effect.runPromise(viewer.takeOverPen())).toEqual({ ok: true });
+
+    await vi.waitFor(() =>
+      expect(holder.getPen().lostPenTo).toBe(viewer.getPen().clientId),
+    );
+    expect(holder.getPen().holder).toBe(viewer.getPen().clientId);
+
+    await Effect.runPromise(viewer.releasePen());
+    expect(await Effect.runPromise(holder.acquirePen())).toEqual({ ok: true });
+    await vi.waitFor(() =>
+      expect(holder.getPen().lostPenTo).toBe(null),
+    );
+  });
+
+  it("resolves a superseded acquire as superseded, not blocked by the holder", async () => {
+    createRoom("ABCDEF");
+    const client = connect("ABCDEF");
+    await Effect.runPromise(client.getGame("ABCDEF"));
+
+    const first = Effect.runPromise(client.acquirePen());
+    const second = Effect.runPromise(client.acquirePen());
+    const [firstResult, secondResult] = await Promise.all([first, second]);
+
+    expect(firstResult).toEqual({ ok: false, holder: null, superseded: true });
+    expect(secondResult).toEqual({ ok: true });
+  });
+
   it("resolves two simultaneous Take overs to exactly one winner", async () => {
     createRoom("ABCDEF");
     const holder = connect("ABCDEF");
@@ -549,6 +593,82 @@ describe("reconnecting at the repository seam", () => {
       expect(returning.getStatus()).toEqual({ t: "connected" });
     });
   });
+
+  it("presents its previous ClientId in hello when it reconnects", async () => {
+    createRoom("ABCDEF");
+    const returning = connect("ABCDEF");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const previousId = returning.getPen().clientId;
+    expect(previousId).not.toBe(null);
+
+    dropConnection("ABCDEF");
+    // getPresence forces the reconnect the way a repository call does.
+    returning.getPresence();
+
+    await vi.waitFor(() => {
+      const reopened = connections.at(-1)!;
+      const hello = reopened.sent
+        .map((data) => JSON.parse(data) as { t: string; clientId?: string })
+        .find((message) => message.t === "hello");
+      expect(hello?.clientId).toBe(previousId);
+    });
+  });
+
+  it("never sends a superseded queued request after reconnecting", async () => {
+    createRoom("ABCDEF");
+    const holder = connect("ABCDEF");
+    const client = connect("ABCDEF");
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(client.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
+    const holderId = holder.getPen().clientId;
+
+    dropConnection("ABCDEF");
+    // Issued back to back while disconnected: the takeover queues, then
+    // the acquire supersedes it before the socket reopens.
+    const takeover = Effect.runPromise(client.takeOverPen());
+    const acquire = Effect.runPromise(client.acquirePen());
+    const [takeoverResult, acquireResult] = await Promise.all([
+      takeover,
+      acquire,
+    ]);
+
+    expect(takeoverResult).toEqual({
+      ok: false,
+      holder: null,
+      superseded: true,
+    });
+    // Only the acquire was ever sent, and the holder kept the Pen.
+    expect(acquireResult).toEqual({ ok: false, holder: holderId });
+    expect(holder.getPen().lostPenTo).toBe(null);
+    expect(holder.getPen().holder).toBe(holderId);
+  });
+
+  it("never sends a queued request cancelled by a socket drop", async () => {
+    createRoom("ABCDEF");
+    const holder = connect("ABCDEF");
+    const client = connect("ABCDEF");
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(client.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
+    const holderId = holder.getPen().clientId;
+
+    dropConnection("ABCDEF");
+    // Queue a takeover on the reconnecting socket, then drop that socket
+    // too: the queued takeover is cancelled by the drop and must not be
+    // flushed when the Client next connects.
+    const takeover = Effect.runPromise(client.takeOverPen());
+    dropConnection("ABCDEF");
+    const takeoverResult = await takeover;
+    expect(takeoverResult).toEqual({ ok: false, holder: null });
+
+    client.getPresence(); // reconnect
+    await vi.waitFor(() =>
+      expect(client.getStatus()).toEqual({ t: "connected" }),
+    );
+    expect(holder.getPen().holder).toBe(holderId);
+    expect(holder.getPen().lostPenTo).toBe(null);
+  });
 });
 
 describe("Presence and Nickname at the repository seam", () => {
@@ -600,6 +720,65 @@ describe("Presence and Nickname at the repository seam", () => {
       { clientId: first.getPen().clientId, nickname: "Same Name" },
       { clientId: second.getPen().clientId, nickname: "Same Name" },
     ]);
+  });
+});
+
+describe("joining a Room without a device Nickname (#35)", () => {
+  it("asks for a Nickname in-flow instead of dying on invalid-message", async () => {
+    rememberNickname(undefined);
+    createRoom("ABCDEF");
+    const client = connect("ABCDEF");
+    client.getPresence(); // forces the lazy connection, like a hook would
+
+    await vi.waitFor(() =>
+      expect(client.getStatus()).toEqual({ t: "nickname-required" }),
+    );
+
+    // No hello was sent, so this Client is not in presence yet.
+    rememberNickname("Alice");
+    const other = connect("ABCDEF");
+    expect(await Effect.runPromise(other.getGame("ABCDEF"))).toEqual(Option.some(game));
+    await vi.waitFor(() =>
+      expect(other.getPresence().map((entry) => entry.nickname)).toEqual([
+        "Alice",
+      ]),
+    );
+
+    client.setNickname("Bob");
+
+    await vi.waitFor(() =>
+      expect(client.getStatus()).toEqual({ t: "connected" }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        client
+          .getPresence()
+          .map((entry) => entry.nickname)
+          .sort(),
+      ).toEqual(["Alice", "Bob"]),
+    );
+    expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
+  });
+
+  it("reports a protocol mismatch distinctly so the Room page can ask for a reload", async () => {
+    const rejecting = {
+      connect: (socket: RoomSocket) => {
+        socket.send(JSON.stringify({ t: "welcome", clientId: "phone-1" }));
+        return "phone-1";
+      },
+      receive: async (socket: RoomSocket) => {
+        socket.send(JSON.stringify({ t: "error", code: "protocol-mismatch" }));
+      },
+      disconnect: async () => {},
+    };
+    servers.set("ABCDEF", rejecting as unknown as RoomServer);
+
+    const client = connect("ABCDEF");
+    client.getPresence(); // forces the lazy connection, like a hook would
+
+    await vi.waitFor(() =>
+      expect(client.getStatus()).toEqual({ t: "protocol-mismatch" }),
+    );
   });
 });
 

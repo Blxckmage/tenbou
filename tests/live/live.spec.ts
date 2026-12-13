@@ -1,5 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
+import { ROOM_PROTOCOL_VERSION } from '../../shared/room';
+
 // Live multi-client gate (manual only, see playwright.live.config.ts):
 // several browser contexts act as separate phones against the deployed
 // Worker. Each context has isolated storage (its own Nickname / Seat).
@@ -263,7 +265,7 @@ test.describe('Live multi-client gate', () => {
 
     const seatFour = await exchange({
       t: 'hello',
-      protocol: 3,
+      protocol: ROOM_PROTOCOL_VERSION,
       nickname: 'FourthSeat',
       seat: '4',
     });
