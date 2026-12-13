@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -73,7 +74,7 @@ export function NewCompassDialog({
       }
       return;
     }
-    await db.setGame("$tools", game);
+    await Effect.runPromise(db.setGame("$tools", game));
     const state: CompassState = { t: "load", id: "$tools" };
     void navigate("/compass", { state, replace: true });
   };

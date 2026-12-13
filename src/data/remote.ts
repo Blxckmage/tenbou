@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { Effect, Option as EffectOption } from "effect";
 
 import { type Game, type ScoreSettings } from "../../shared/game";
 import {
@@ -15,7 +16,11 @@ import {
 } from "../../shared/room";
 import { readDeviceNickname } from "../lib/nickname";
 import { none, type Option, some } from "../lib/option";
-import { type IRepository, type SeatAssignment } from "./interfaces";
+import {
+  StorageError,
+  type IRepository,
+  type SeatAssignment,
+} from "./interfaces";
 
 export type RoomStatus =
   | { t: "connecting" }
@@ -341,20 +346,68 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     );
   };
 
+  const getSettingsAsync = async (): Promise<Option<ScoreSettings>> => {
+    const game = await getGame();
+    return game.ok ? some(game.value.settings) : none();
+  };
+  const setSettingsAsync = async (
+    id: string,
+    settings: ScoreSettings,
+  ): Promise<void> => {
+    const game = await getGame();
+    if (game.ok) {
+      await setGame(id, { ...game.value, settings });
+    }
+  };
+  const acquirePenAsync = async (): Promise<PenResult> => {
+    releaseOnGrant = false;
+    const result = penReply(
+      await request({ t: "acquire" }, (reply) => granted(reply)),
+    );
+    if (result.ok && releaseOnGrant) {
+      setPen({ ...pen, holder: null, deniedBy: null });
+      await sendRelease();
+    }
+    return result;
+  };
+  const releasePenAsync = async (): Promise<void> => {
+    if (!holdsPen()) {
+      // Keep the observed holder visible: a Viewer cancelling an action was
+      // never granted the Pen, and the holder may still be using it.
+      releaseOnGrant = true;
+      return;
+    }
+    setPen({ ...pen, holder: null, deniedBy: null });
+    await sendRelease();
+  };
+  const takeOverPenAsync = async (): Promise<PenResult> => {
+    return penReply(
+      await request({ t: "takeover", from: pen.holder }, (reply) =>
+        granted(reply),
+      ),
+    );
+  };
+
+  // Signature shim for the Effect interface (#39 dexie step): the promise
+  // helpers above never reject, so StorageError is unreachable here; the
+  // remote step replaces these bodies with Effect flows directly.
+  const asEffect = <A>(promise: Promise<A>) =>
+    Effect.tryPromise({
+      try: () => promise,
+      catch: (cause) => new StorageError({ cause }),
+    });
+  const toEffectOption = <A>(option: Option<A>) =>
+    option.ok ? EffectOption.some(option.value) : EffectOption.none();
+
   return {
-    getGame,
-    setGame,
+    getGame: (_id: string) =>
+      Effect.map(asEffect(getGame()), toEffectOption),
+    setGame: (id: string, game: Game) => asEffect(setGame(id, game)),
     useGame: () => useSyncExternalStore(subscribe, () => snapshot),
-    async getSettings(): Promise<Option<ScoreSettings>> {
-      const game = await getGame();
-      return game.ok ? some(game.value.settings) : none();
-    },
-    async setSettings(id: string, settings: ScoreSettings): Promise<void> {
-      const game = await getGame();
-      if (game.ok) {
-        await setGame(id, { ...game.value, settings });
-      }
-    },
+    getSettings: () =>
+      Effect.map(asEffect(getSettingsAsync()), toEffectOption),
+    setSettings: (id: string, settings: ScoreSettings) =>
+      asEffect(setSettingsAsync(id, settings)),
     useSettings() {
       const game = useSyncExternalStore(subscribe, () => snapshot);
       return game == null ? null : game.ok ? some(game.value.settings) : none();
@@ -371,34 +424,9 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     getSeat: (clientId: string) => seatAssignments.find((s) => s.clientId === clientId),
     useSeat: (clientId: string) =>
       useSyncExternalStore(subscribe, () => seatAssignments.find((s) => s.clientId === clientId)),
-    async acquirePen(): Promise<PenResult> {
-      releaseOnGrant = false;
-      const result = penReply(
-        await request({ t: "acquire" }, (reply) => granted(reply)),
-      );
-      if (result.ok && releaseOnGrant) {
-        setPen({ ...pen, holder: null, deniedBy: null });
-        await sendRelease();
-      }
-      return result;
-    },
-    async releasePen(): Promise<void> {
-      if (!holdsPen()) {
-        // Keep the observed holder visible: a Viewer cancelling an action was
-        // never granted the Pen, and the holder may still be using it.
-        releaseOnGrant = true;
-        return;
-      }
-      setPen({ ...pen, holder: null, deniedBy: null });
-      await sendRelease();
-    },
-    async takeOverPen(): Promise<PenResult> {
-      return penReply(
-        await request({ t: "takeover", from: pen.holder }, (reply) =>
-          granted(reply),
-        ),
-      );
-    },
+    acquirePen: () => asEffect(acquirePenAsync()),
+    releasePen: () => asEffect(releasePenAsync()),
+    takeOverPen: () => asEffect(takeOverPenAsync()),
     useStatus: () => useSyncExternalStore(subscribe, () => status),
     getStatus: () => status,
     close(): void {

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
+import { Effect, Option as EffectOption } from "effect";
 
 import {
   DefaultSettings,
@@ -9,7 +10,11 @@ import {
 } from "../../../shared/game";
 import { type PenView, type PresenceEntry } from "../../../shared/room";
 import { none, type Option, some } from "../../lib/option";
-import { type IRepository } from "../interfaces";
+import {
+  LegacyMigrationError,
+  StorageError,
+  type IRepository,
+} from "../interfaces";
 
 // Local mode owns the Game outright: no Pen UI, no blocking, no heartbeat.
 const heldPen: PenView = { holder: "local", clientId: "local", deniedBy: null };
@@ -189,11 +194,27 @@ let legacyMigration: Promise<void> | null = null;
 // overwritten. The legacy database is deleted only after a successful
 // copy; a failed copy leaves it intact for the next load.
 function ensureLegacyMigrated(): Promise<void> {
-  legacyMigration ??= migrateLegacyDb().catch(() => {
-    // Allow the next repository call to retry the copy.
+  legacyMigration ??= migrateLegacyDb().catch((cause) => {
+    // Allow the next repository call to retry the copy, and surface this
+    // failure to async callers as a tagged error (#39, Q17) instead of
+    // silently proceeding against an empty database.
     legacyMigration = null;
+    throw cause;
   });
   return legacyMigration;
+}
+
+const migrated = () =>
+  Effect.tryPromise({
+    try: () => ensureLegacyMigrated(),
+    catch: (cause) => new LegacyMigrationError({ cause }),
+  });
+
+function storage<A>(tryFn: () => Promise<A>) {
+  return Effect.tryPromise({
+    try: tryFn,
+    catch: (cause) => new StorageError({ cause }),
+  });
 }
 
 async function migrateLegacyDb(): Promise<void> {
@@ -225,18 +246,27 @@ async function migrateLegacyDb(): Promise<void> {
 }
 
 export const repository: IRepository = {
-  async getGame(id): Promise<Option<Game>> {
-    await ensureLegacyMigrated();
-    const games = await db.games.where("id").equals(id).toArray();
-    if (!games.length) {
-      return none();
-    }
-    const [game] = games;
-    return some(toGame(game));
-  },
+  getGame: (id) =>
+    Effect.gen(function* () {
+      yield* migrated();
+      const games = yield* storage(() =>
+        db.games.where("id").equals(id).toArray(),
+      );
+      if (!games.length) {
+        return EffectOption.none<Game>();
+      }
+      const [game] = games;
+      return EffectOption.some(toGame(game));
+    }),
   useGame(id, options = { enabled: true }): Option<Game> | null {
     const games = useLiveQuery<Game_[] | null>(async () => {
-      await ensureLegacyMigrated();
+      // Hooks keep the previous empty-on-migration-failure behaviour; only
+      // async callers surface LegacyMigrationError (#39, Q17).
+      try {
+        await ensureLegacyMigrated();
+      } catch {
+        return [];
+      }
       return options.enabled ? db.games.where("id").equals(id).toArray() : null;
     }, [id]);
     if (games == null) {
@@ -248,29 +278,38 @@ export const repository: IRepository = {
     const [game] = games;
     return some(toGame(game));
   },
-  async setGame(id: string, game: Game): Promise<void> {
-    await ensureLegacyMigrated();
-    await db.games.put(fromGame(id, game));
-  },
-  async getSettings(id: string): Promise<Option<ScoreSettings>> {
-    await ensureLegacyMigrated();
-    const settings = await db.settings.where("id").equals(id).toArray();
-    if (!settings.length) {
-      return none();
-    }
-    const [s] = settings;
-    return some(toSettings(s));
-  },
-  async setSettings(id: string, settings: ScoreSettings): Promise<void> {
-    await ensureLegacyMigrated();
-    await db.settings.put(fromSettings(id, settings));
-  },
+  setGame: (id: string, game: Game) =>
+    Effect.gen(function* () {
+      yield* migrated();
+      yield* storage(() => db.games.put(fromGame(id, game)));
+    }),
+  getSettings: (id: string) =>
+    Effect.gen(function* () {
+      yield* migrated();
+      const settings = yield* storage(() =>
+        db.settings.where("id").equals(id).toArray(),
+      );
+      if (!settings.length) {
+        return EffectOption.none<ScoreSettings>();
+      }
+      const [s] = settings;
+      return EffectOption.some(toSettings(s));
+    }),
+  setSettings: (id: string, settings: ScoreSettings) =>
+    Effect.gen(function* () {
+      yield* migrated();
+      yield* storage(() => db.settings.put(fromSettings(id, settings)));
+    }),
   useSettings(
     id: string,
     options = { enabled: true },
   ): Option<ScoreSettings> | null {
     const settings = useLiveQuery<ScoreSettings_[] | null>(async () => {
-      await ensureLegacyMigrated();
+      try {
+        await ensureLegacyMigrated();
+      } catch {
+        return [];
+      }
       return options.enabled
         ? db.settings.where("id").equals(id).toArray()
         : null;
@@ -292,7 +331,7 @@ export const repository: IRepository = {
   useSeats: () => [],
   getSeat: (_clientId: string) => undefined,
   useSeat: (_clientId: string) => undefined,
-  acquirePen: () => Promise.resolve({ ok: true }),
-  releasePen: () => Promise.resolve(),
-  takeOverPen: () => Promise.resolve({ ok: true }),
+  acquirePen: () => Effect.succeed({ ok: true } as const),
+  releasePen: () => Effect.void,
+  takeOverPen: () => Effect.succeed({ ok: true } as const),
 };

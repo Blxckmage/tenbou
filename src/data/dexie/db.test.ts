@@ -1,10 +1,10 @@
+import { Effect, Option } from "effect";
 import "fake-indexeddb/auto";
 
 import Dexie from "dexie";
 import { expect, it } from "vitest";
 
 import { DefaultSettings, type Game } from "../../../shared/game";
-import { none, some } from "../../lib/option";
 import { repository } from "./db";
 
 const game: Game = {
@@ -28,31 +28,39 @@ it("migrates Games and settings from the pre-rename riichi-tracker database", as
     .add({ id: "legacy-settings", ...DefaultSettings });
   legacy.close();
 
-  expect(await repository.getGame("legacy-game")).toEqual(some(game));
-  expect(await repository.getSettings("legacy-settings")).toEqual(
-    some(DefaultSettings),
+  expect(await Effect.runPromise(repository.getGame("legacy-game"))).toEqual(
+    Option.some(game),
   );
+  expect(
+    await Effect.runPromise(repository.getSettings("legacy-settings")),
+  ).toEqual(Option.some(DefaultSettings));
   expect(await Dexie.exists("riichi-tracker")).toBe(false);
 });
 
 it("stores and returns a Game", async () => {
-  await repository.setGame("room-test", game);
+  await Effect.runPromise(repository.setGame("room-test", game));
 
-  const stored = await repository.getGame("room-test");
+  const stored = await Effect.runPromise(repository.getGame("room-test"));
 
-  expect(stored).toEqual(some(game));
+  expect(stored).toEqual(Option.some(game));
 });
 
 it("reports a missing Game as absent", async () => {
-  const stored = await repository.getGame("missing");
+  const stored = await Effect.runPromise(repository.getGame("missing"));
 
-  expect(stored).toEqual(none());
+  expect(stored).toEqual(Option.none());
 });
 
 it("always holds the Pen locally and never blocks", async () => {
   expect(repository.getPen().holder).toBe(repository.getPen().clientId);
-  await expect(repository.acquirePen()).resolves.toMatchObject({ ok: true });
-  await expect(repository.takeOverPen()).resolves.toMatchObject({ ok: true });
-  await expect(repository.releasePen()).resolves.toBeUndefined();
+  await expect(
+    Effect.runPromise(repository.acquirePen()),
+  ).resolves.toMatchObject({ ok: true });
+  await expect(
+    Effect.runPromise(repository.takeOverPen()),
+  ).resolves.toMatchObject({ ok: true });
+  await expect(
+    Effect.runPromise(repository.releasePen()),
+  ).resolves.toBeUndefined();
   expect(repository.getPen().deniedBy).toBe(null);
 });

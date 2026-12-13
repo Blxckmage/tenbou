@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -105,7 +106,7 @@ function RoomView({ code }: { code: string }) {
           setSeatError(null);
           setProposedSeat(seat);
           writeDeviceSeat(seat); // issue #19: persist seat to localStorage
-          void repository.acquirePen(); // issue #24: auto-acquire pen on seat selection
+          void Effect.runPromise(repository.acquirePen()); // issue #24: auto-acquire pen on seat selection
         }}
         onGameReady={() => {
           void navigate(`/room/${code}`, {
