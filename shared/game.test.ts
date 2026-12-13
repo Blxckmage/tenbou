@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DefaultSettings, newGame, type ScoreSettings } from "./game";
+import { DefaultSettings, isGame, newGame, type ScoreSettings } from "./game";
 
 describe("a new Game", () => {
   it("keeps the house rules it is given and starts a fresh hanchan", () => {
@@ -29,6 +29,42 @@ describe("a new Game", () => {
 
     expect(game.scores).toEqual([25000, 25000, 25000, 25000]);
     expect(game.riichi).toEqual([false, false, false, false]);
+  });
+
+  it("validates a Game at the Schema boundary", () => {
+    const game = newGame(DefaultSettings);
+    const invalid: Array<[string, unknown]> = [
+      ["bad wind", { ...game, bottomWind: "5" }],
+      ["non-integer round", { ...game, round: 1.5 }],
+      [
+        "non-finite score",
+        { ...game, scores: [25000, Number.NaN, 25000, 25000] },
+      ],
+      [
+        "score/riichi length mismatch",
+        { ...game, scores: [25000, 25000, 25000] },
+      ],
+      [
+        "two seats",
+        { ...game, scores: [25000, 25000], riichi: [false, false] },
+      ],
+      ["bad sanma", { ...game, settings: { ...DefaultSettings, sanma: "x" } }],
+      [
+        "non-string disabled yaku",
+        { ...game, settings: { ...DefaultSettings, disabledYaku: [1] } },
+      ],
+      [
+        "missing settings flag",
+        { ...game, settings: { ...DefaultSettings, noYakuFu: undefined } },
+      ],
+    ];
+    for (const [name, value] of invalid) {
+      expect(isGame(value), name).toBe(false);
+    }
+    expect(isGame(game)).toBe(true);
+    expect(isGame(newGame({ ...DefaultSettings, sanma: "loss" }))).toBe(true);
+    expect(isGame({ ...game, extra: 1 })).toBe(true);
+    expect(isGame(null)).toBe(false);
   });
 
   it("uses the initial score and Seat wind chosen in the dialog", () => {
