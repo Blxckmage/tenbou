@@ -3,6 +3,7 @@ import {
   generateRoomCode,
   isRoomCode,
   RoomServer,
+  type RoomPersistedState,
   type RoomStore,
 } from "../shared/room";
 
@@ -97,15 +98,24 @@ async function handleRoomRequest(request: Request, env: Env): Promise<Response> 
     if (!isGame(game)) {
       return new Response("Invalid Game", { status: 400 });
     }
-    const code = generateRoomCode();
-    const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-    const init = await stub.fetch("https://room/init", {
-      method: "POST",
-      body: JSON.stringify(game),
-    });
-    return init.ok
-      ? json({ code })
-      : new Response("Room conflict", { status: 409 });
+    // A generated code can collide with a live Room; regenerate instead of
+    // failing the creator, and only report the conflict when every attempt
+    // collided (#35).
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const code = generateRoomCode();
+      const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+      const init = await stub.fetch("https://room/init", {
+        method: "POST",
+        body: JSON.stringify(game),
+      });
+      if (init.ok) {
+        return json({ code });
+      }
+      if (init.status !== 409) {
+        break;
+      }
+    }
+    return new Response("Room conflict", { status: 409 });
   }
 
   const match = url.pathname.match(/^\/rooms\/([^/]+)(\/ws)?$/);
@@ -126,10 +136,19 @@ export class Room {
       get: () => state.storage.get<Game>("game"),
       set: (game) => state.storage.put("game", game),
     };
-    this.server = new RoomServer(this.store, () => state.getWebSockets(), {
+    this.server = this.makeServer();
+  }
+
+  private makeServer(): RoomServer {
+    const state = this.state;
+    return new RoomServer(this.store, () => state.getWebSockets(), {
       expiry: {
         get: () => state.storage.get<number>("expiresAt"),
         set: (expiresAt) => state.storage.put("expiresAt", expiresAt),
+      },
+      state: {
+        get: () => state.storage.get<RoomPersistedState>("state"),
+        set: (persisted) => state.storage.put("state", persisted),
       },
     });
   }
@@ -189,6 +208,15 @@ export class Room {
   async alarm() {
     await this.server.expire();
     await this.scheduleAlarm();
+    // An expired Room leaves nothing behind: game, deadline and persisted
+    // state all go, so the code can be created again (#35). After
+    // scheduling, so start() inside scheduleAlarm cannot rewrite defaults.
+    // The server is then recreated: its in-memory state is the expired
+    // Room's, and a reused instance would persist it into the fresh Room.
+    if (this.server.isExpired()) {
+      await this.state.storage.deleteAll();
+      this.server = this.makeServer();
+    }
   }
 
   private async scheduleAlarm() {
@@ -202,13 +230,13 @@ export class Room {
   }
 
   async webSocketClose(socket: WebSocket) {
-    this.server.disconnect(socket);
+    await this.server.disconnect(socket);
     await this.scheduleAlarm();
     socket.close();
   }
 
   async webSocketError(socket: WebSocket) {
-    this.server.disconnect(socket);
+    await this.server.disconnect(socket);
     await this.scheduleAlarm();
     socket.close();
   }
