@@ -217,6 +217,7 @@ describe("room protocol", () => {
       { t: "presence", clients: [{ clientId: "phone-1" }] },
       { t: "seats", seats: [{ clientId: "phone-1", seat: "5" }] },
       { t: "error", code: "nope" },
+      { t: "version", version: 1.5 },
       { t: "nope" },
     ];
     for (const message of invalid) {

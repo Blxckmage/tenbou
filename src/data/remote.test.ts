@@ -1,3 +1,4 @@
+import { Effect, Option } from "effect";
 import "fake-indexeddb/auto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +14,6 @@ import {
   type Wind,
 } from "../../shared/room";
 import { NICKNAME_STORAGE_KEY } from "../lib/nickname";
-import { none, some } from "../lib/option";
 import { repository as localRepository } from "./dexie/db";
 import {
   createRoom as createRoomOnServer,
@@ -226,21 +226,21 @@ describe("remote repository against an in-memory room server", () => {
   it("joins a Room and sees its current Compass", async () => {
     createRoom("ABCDEF");
 
-    expect(await connect("ABCDEF").getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"))).toEqual(Option.some(game));
   });
 
   it("broadcasts a score change to a second Client", async () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
-    expect(await first.getGame("ABCDEF")).toEqual(some(game));
-    expect(await second.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
-    await first.setGame("ABCDEF", updated);
+    await Effect.runPromise(first.setGame("ABCDEF", updated));
 
     await vi.waitFor(async () => {
-      expect(await second.getGame("ABCDEF")).toEqual(some(updated));
+      expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(updated));
     });
   });
 
@@ -250,13 +250,13 @@ describe("remote repository against an in-memory room server", () => {
       createRoom("ABCDEF");
       const first = connect("ABCDEF");
       const second = connect("ABCDEF");
-      expect(await first.getGame("ABCDEF")).toEqual(some(game));
-      expect(await second.getGame("ABCDEF")).toEqual(some(game));
+      expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+      expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
-      await first.setGame("ABCDEF", updated);
+      await Effect.runPromise(first.setGame("ABCDEF", updated));
 
       await vi.waitFor(async () => {
-        expect(await second.getGame("ABCDEF")).toEqual(some(updated));
+        expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(updated));
       });
     },
   );
@@ -267,44 +267,44 @@ describe("remote repository against an in-memory room server", () => {
     const second = connect("ABCDEF");
     const settings = { ...DefaultSettings, kiriageMangan: true };
 
-    await first.setSettings("ABCDEF", settings);
+    await Effect.runPromise(first.setSettings("ABCDEF", settings));
 
     await vi.waitFor(async () => {
-      const current = await second.getGame("ABCDEF");
-      expect(current.ok && current.value.settings).toEqual(settings);
+      const current = await Effect.runPromise(second.getGame("ABCDEF"));
+      expect(Option.map(current, (g) => g.settings)).toEqual(Option.some(settings));
     });
   });
 
   it("restores the current Compass after a phone reload", async () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF");
-    expect(await first.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
-    await first.setGame("ABCDEF", updated);
+    await Effect.runPromise(first.setGame("ABCDEF", updated));
     first.close();
 
     const reloaded = connect("ABCDEF");
-    expect(await reloaded.getGame("ABCDEF")).toEqual(some(updated));
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
   });
 
   it("leaves the local Compass data intact after leaving a Room", async () => {
-    await localRepository.setGame("$tools", game);
+    await Effect.runPromise(localRepository.setGame("$tools", game));
     createRoom("ABCDEF");
     const room = connect("ABCDEF");
-    expect(await room.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(room.getGame("ABCDEF"))).toEqual(Option.some(game));
     room.close();
 
-    expect(await localRepository.getGame("$tools")).toEqual(some(game));
+    expect(await Effect.runPromise(localRepository.getGame("$tools"))).toEqual(Option.some(game));
   });
 
   it("reports an unknown Room Code as absent", async () => {
-    expect(await connect("ZZZZZZ").getGame("ZZZZZZ")).toEqual(none());
+    expect(await Effect.runPromise(connect("ZZZZZZ").getGame("ZZZZZZ"))).toEqual(Option.none());
   });
 
   it("names an expired Room Code as expired, not missing", async () => {
     createRoom("ABCDEF", game, memoryExpiry());
     const client = connect("ABCDEF");
-    expect(await client.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     now = ROOM_TTL_MS;
     await servers.get("ABCDEF")!.expire();
@@ -312,7 +312,7 @@ describe("remote repository against an in-memory room server", () => {
     await vi.waitFor(() =>
       expect(client.getStatus()).toEqual({ t: "expired" }),
     );
-    expect(await client.getGame("ABCDEF")).toEqual(none());
+    expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.none());
   });
 });
 
@@ -337,15 +337,15 @@ describe("starting a new Game from inside a Room", () => {
       round: 2,
       scores: [30000, 24000, 21000, 25000],
     };
-    const oldCode = await createRoomOnServer(current);
+    const oldCode = await Effect.runPromise(createRoomOnServer(current));
     const fresh = newGame(current.settings);
-    const newCode = await createRoomOnServer(fresh);
+    const newCode = await Effect.runPromise(createRoomOnServer(fresh));
 
     expect(newCode).not.toBe(oldCode);
     expect(roomLink(newCode)).toContain(newCode);
     expect(roomLink(newCode)).not.toBe(roomLink(oldCode));
-    expect(await connect(oldCode).getGame(oldCode)).toEqual(some(current));
-    expect(await connect(newCode).getGame(newCode)).toEqual(some(fresh));
+    expect(await Effect.runPromise(connect(oldCode).getGame(oldCode))).toEqual(Option.some(current));
+    expect(await Effect.runPromise(connect(newCode).getGame(newCode))).toEqual(Option.some(fresh));
     expect(fresh.settings).toEqual(current.settings);
   });
 });
@@ -355,11 +355,11 @@ describe("the Pen at the repository seam", () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
-    expect(await first.getGame("ABCDEF")).toEqual(some(game));
-    expect(await second.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
-    expect(await first.acquirePen()).toEqual({ ok: true });
-    const denied = await second.acquirePen();
+    expect(await Effect.runPromise(first.acquirePen())).toEqual({ ok: true });
+    const denied = await Effect.runPromise(second.acquirePen());
     expect(denied.ok).toBe(false);
     if (!denied.ok) {
       expect(denied.holder).toBe(first.getPen().clientId);
@@ -372,25 +372,25 @@ describe("the Pen at the repository seam", () => {
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
 
-    await first.acquirePen();
-    await first.releasePen();
+    await Effect.runPromise(first.acquirePen());
+    await Effect.runPromise(first.releasePen());
 
-    expect(await second.acquirePen()).toEqual({ ok: true });
+    expect(await Effect.runPromise(second.acquirePen())).toEqual({ ok: true });
   });
 
   it("keeps showing the holder after a Viewer cancels an action", async () => {
     createRoom("ABCDEF");
     const holder = connect("ABCDEF");
     const viewer = connect("ABCDEF");
-    await holder.getGame("ABCDEF");
-    await viewer.getGame("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(viewer.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
     await vi.waitFor(() =>
       expect(viewer.getPen().holder).toBe(holder.getPen().clientId),
     );
 
-    expect((await viewer.acquirePen()).ok).toBe(false);
-    await viewer.releasePen();
+    expect((await Effect.runPromise(viewer.acquirePen())).ok).toBe(false);
+    await Effect.runPromise(viewer.releasePen());
 
     expect(viewer.getPen().holder).toBe(holder.getPen().clientId);
   });
@@ -398,11 +398,11 @@ describe("the Pen at the repository seam", () => {
   it("does not leave the Pen held if an action is cancelled before its grant lands", async () => {
     createRoom("ABCDEF");
     const client = connect("ABCDEF");
-    await client.getGame("ABCDEF");
+    await Effect.runPromise(client.getGame("ABCDEF"));
 
     const [acquired] = await Promise.all([
-      client.acquirePen(),
-      client.releasePen(),
+      Effect.runPromise(client.acquirePen()),
+      Effect.runPromise(client.releasePen()),
     ]);
 
     expect(acquired.ok).toBe(true);
@@ -413,38 +413,38 @@ describe("the Pen at the repository seam", () => {
     createRoom("ABCDEF");
     const holder = connect("ABCDEF");
     const viewer = connect("ABCDEF");
-    await holder.getGame("ABCDEF");
-    await viewer.getGame("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(viewer.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
 
-    await viewer.setGame("ABCDEF", updated);
+    await Effect.runPromise(viewer.setGame("ABCDEF", updated));
 
     expect(viewer.getPen().deniedBy).toBe(holder.getPen().clientId);
-    expect(await connect("ABCDEF").getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"))).toEqual(Option.some(game));
   });
 
   it("drops a silent holder and lets a Viewer acquire after 30 seconds", async () => {
     createRoom("ABCDEF");
     const holder = connect("ABCDEF");
     const viewer = connect("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(holder.acquirePen());
 
     expireRoom("ABCDEF");
 
     await vi.waitFor(() => expect(viewer.getPen().holder).toBe(null));
-    expect(await viewer.acquirePen()).toEqual({ ok: true });
+    expect(await Effect.runPromise(viewer.acquirePen())).toEqual({ ok: true });
   });
 
   it("takes over the Pen and tells the previous holder who won", async () => {
     createRoom("ABCDEF");
     const holder = connect("ABCDEF");
     const viewer = connect("ABCDEF");
-    await holder.getGame("ABCDEF");
-    await viewer.getGame("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(viewer.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
 
-    expect(await viewer.takeOverPen()).toEqual({ ok: true });
+    expect(await Effect.runPromise(viewer.takeOverPen())).toEqual({ ok: true });
 
     await vi.waitFor(() =>
       expect(holder.getPen().deniedBy).toBe(viewer.getPen().clientId),
@@ -456,10 +456,10 @@ describe("the Pen at the repository seam", () => {
     const holder = connect("ABCDEF");
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
-    await holder.getGame("ABCDEF");
-    await first.getGame("ABCDEF");
-    await second.getGame("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(holder.getGame("ABCDEF"));
+    await Effect.runPromise(first.getGame("ABCDEF"));
+    await Effect.runPromise(second.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
     await vi.waitFor(() =>
       expect(first.getPen().holder).toBe(holder.getPen().clientId),
     );
@@ -468,8 +468,8 @@ describe("the Pen at the repository seam", () => {
     );
 
     const [firstResult, secondResult] = await Promise.all([
-      first.takeOverPen(),
-      second.takeOverPen(),
+      Effect.runPromise(first.takeOverPen()),
+      Effect.runPromise(second.takeOverPen()),
     ]);
 
     expect([firstResult.ok, secondResult.ok]).toEqual([true, false]);
@@ -483,32 +483,32 @@ describe("stale writes at the repository seam", () => {
   it("refuses a stale write and replaces the Client's Game with the current one", async () => {
     createRoom("ABCDEF");
     const stale = connect("ABCDEF");
-    expect(await stale.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(stale.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     const current = { ...game, scores: [30000, 24000, 21000, 25000] };
     await advanceRoomSilently("ABCDEF", current);
 
     // This Client still writes from its old view, at the Version it knows.
-    await stale.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] });
+    await Effect.runPromise(stale.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] }));
 
-    expect(await stale.getGame("ABCDEF")).toEqual(some(current));
-    expect(await connect("ABCDEF").getGame("ABCDEF")).toEqual(some(current));
+    expect(await Effect.runPromise(stale.getGame("ABCDEF"))).toEqual(Option.some(current));
+    expect(await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"))).toEqual(Option.some(current));
   });
 
   it("does not replay a refused write to the rest of the Room", async () => {
     createRoom("ABCDEF");
     const stale = connect("ABCDEF");
-    expect(await stale.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(stale.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     const current = { ...game, round: 3, repeats: 1 };
     await advanceRoomSilently("ABCDEF", current);
     const viewer = connect("ABCDEF");
-    expect(await viewer.getGame("ABCDEF")).toEqual(some(current));
+    expect(await Effect.runPromise(viewer.getGame("ABCDEF"))).toEqual(Option.some(current));
 
-    await stale.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] });
+    await Effect.runPromise(stale.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] }));
 
-    expect(await viewer.getGame("ABCDEF")).toEqual(some(current));
-    expect(await connect("ABCDEF").getGame("ABCDEF")).toEqual(some(current));
+    expect(await Effect.runPromise(viewer.getGame("ABCDEF"))).toEqual(Option.some(current));
+    expect(await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"))).toEqual(Option.some(current));
   });
 });
 
@@ -516,8 +516,8 @@ describe("reconnecting at the repository seam", () => {
   it("shows a reconnecting state, drops the Pen and blocks input", async () => {
     createRoom("ABCDEF");
     const client = connect("ABCDEF");
-    expect(await client.getGame("ABCDEF")).toEqual(some(game));
-    expect(await client.acquirePen()).toEqual({ ok: true });
+    expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(client.acquirePen())).toEqual({ ok: true });
 
     dropConnection("ABCDEF");
 
@@ -526,26 +526,26 @@ describe("reconnecting at the repository seam", () => {
 
     // No getGame first: that would open a fresh socket. A write attempted
     // while disconnected must be refused, never queued for later replay.
-    await client.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] });
+    await Effect.runPromise(client.setGame("ABCDEF", { ...game, scores: [1, 2, 3, 4] }));
 
-    expect(await connect("ABCDEF").getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"))).toEqual(Option.some(game));
   });
 
   it("resyncs to the current state on reconnect", async () => {
     createRoom("ABCDEF");
     const returning = connect("ABCDEF");
-    expect(await returning.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     dropConnection("ABCDEF");
     const other = connect("ABCDEF");
-    expect(await other.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(other.getGame("ABCDEF"))).toEqual(Option.some(game));
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
-    await other.setGame("ABCDEF", updated);
+    await Effect.runPromise(other.setGame("ABCDEF", updated));
 
     // A repository call reconnects the dropped Client; the server sends its
     // current Game and Version, so it resyncs without rejoining the Room.
     await vi.waitFor(async () => {
-      expect(await returning.getGame("ABCDEF")).toEqual(some(updated));
+      expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(updated));
       expect(returning.getStatus()).toEqual({ t: "connected" });
     });
   });
@@ -556,14 +556,14 @@ describe("Presence and Nickname at the repository seam", () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
-    expect(await first.getGame("ABCDEF")).toEqual(some(game));
-    expect(await second.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
-    await first.setGame("ABCDEF", updated);
+    await Effect.runPromise(first.setGame("ABCDEF", updated));
 
     await vi.waitFor(async () => {
-      expect(await second.getGame("ABCDEF")).toEqual(some(updated));
+      expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(updated));
     });
   });
 
@@ -571,11 +571,11 @@ describe("Presence and Nickname at the repository seam", () => {
     createRoom("ABCDEF");
     rememberNickname("Alice");
     const holder = connect("ABCDEF");
-    await holder.getGame("ABCDEF");
+    await Effect.runPromise(holder.getGame("ABCDEF"));
     rememberNickname("Bob");
     const viewer = connect("ABCDEF");
-    await viewer.getGame("ABCDEF");
-    await holder.acquirePen();
+    await Effect.runPromise(viewer.getGame("ABCDEF"));
+    await Effect.runPromise(holder.acquirePen());
 
     await vi.waitFor(() =>
       expect(viewer.getPen().deniedBy).toBe(holder.getPen().clientId),
@@ -589,13 +589,13 @@ describe("Presence and Nickname at the repository seam", () => {
     createRoom("ABCDEF");
     rememberNickname("Same Name");
     const first = connect("ABCDEF");
-    await first.getGame("ABCDEF");
+    await Effect.runPromise(first.getGame("ABCDEF"));
     const second = connect("ABCDEF");
-    await second.getGame("ABCDEF");
+    await Effect.runPromise(second.getGame("ABCDEF"));
 
-    expect(await first.acquirePen()).toEqual({ ok: true });
-    expect((await second.acquirePen()).ok).toBe(false);
-    expect(await first.getGame("ABCDEF")).toEqual(some(game));
+    expect(await Effect.runPromise(first.acquirePen())).toEqual({ ok: true });
+    expect((await Effect.runPromise(second.acquirePen())).ok).toBe(false);
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
     expect(first.getPresence()).toEqual([
       { clientId: first.getPen().clientId, nickname: "Same Name" },
       { clientId: second.getPen().clientId, nickname: "Same Name" },
@@ -607,11 +607,11 @@ describe("Seats at the repository seam", () => {
   it("returns the seat each Client owns, keyed by ClientId", async () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF", "1");
-    await first.getGame("ABCDEF");
+    await Effect.runPromise(first.getGame("ABCDEF"));
     expect(first.getSeats()).toEqual([{ clientId: "phone-1", seat: "1" }]);
 
     const second = connect("ABCDEF", "2");
-    await second.getGame("ABCDEF");
+    await Effect.runPromise(second.getGame("ABCDEF"));
 
     expect(second.getSeats()).toEqual([
       { clientId: "phone-1", seat: "1" },
@@ -623,8 +623,8 @@ describe("Seats at the repository seam", () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF", "1");
     const second = connect("ABCDEF", "2");
-    await first.getGame("ABCDEF");
-    await second.getGame("ABCDEF");
+    await Effect.runPromise(first.getGame("ABCDEF"));
+    await Effect.runPromise(second.getGame("ABCDEF"));
 
     const all = [
       { clientId: "phone-1", seat: "1" },
@@ -641,10 +641,10 @@ describe("Seats at the repository seam", () => {
   it("reports a rejected Seat proposal without failing the Room", async () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF", "1");
-    await first.getGame("ABCDEF");
+    await Effect.runPromise(first.getGame("ABCDEF"));
 
     const second = connect("ABCDEF", "1");
-    await second.getGame("ABCDEF");
+    await Effect.runPromise(second.getGame("ABCDEF"));
 
     await vi.waitFor(() =>
       expect(second.getStatus()).toEqual({ t: "seat-taken" }),
@@ -655,8 +655,8 @@ describe("Seats at the repository seam", () => {
     createRoom("ABCDEF");
     const first = connect("ABCDEF");
     const second = connect("ABCDEF");
-    await first.getGame("ABCDEF");
-    await second.getGame("ABCDEF");
+    await Effect.runPromise(first.getGame("ABCDEF"));
+    await Effect.runPromise(second.getGame("ABCDEF"));
 
     expect(first.getSeats()).toEqual([]);
     expect(second.getSeats()).toEqual([]);
@@ -665,7 +665,7 @@ describe("Seats at the repository seam", () => {
   it("proposes a seat when passed to connect", async () => {
     createRoom("ABCDEF");
     const client = connect("ABCDEF", "1");
-    await client.getGame("ABCDEF");
+    await Effect.runPromise(client.getGame("ABCDEF"));
 
     // After connecting with proposedSeat, the server should assign the seat
     await vi.waitFor(() =>

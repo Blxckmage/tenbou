@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Transition } from "@headlessui/react";
 import clsx from "clsx";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -545,28 +546,30 @@ function CalculatorWithGame({
 
     const shouldRotate = locState.handleRotation;
     const shouldRepeat = locState.seatWind === "1" && locState.dealerRepeat;
-    await db.setGame(locState.id, {
-      ...game,
-      ...(shouldRotate || shouldRepeat
-        ? {
-            bottomWind: shouldRepeat
-              ? bottomWind
-              : nextWind(bottomWind, -1, isSanma),
-            roundWind: shouldRepeat
-              ? roundWind
-              : round === roundCap
-                ? nextWind(roundWind, 1, isSanma)
-                : roundWind,
-            round: shouldRepeat ? round : round === roundCap ? 1 : round + 1,
-            repeats: shouldRepeat ? repeats + 1 : 0,
-          }
-        : {}),
-      scores: scores_,
-      riichiSticks: locState.scoreRiichiSticks ? 0 : riichiSticks,
-      riichi: locState.scoreRiichiSticks
-        ? replicate(false, isSanma ? 3 : 4)
-        : riichi,
-    });
+    await Effect.runPromise(
+      db.setGame(locState.id, {
+        ...game,
+        ...(shouldRotate || shouldRepeat
+          ? {
+              bottomWind: shouldRepeat
+                ? bottomWind
+                : nextWind(bottomWind, -1, isSanma),
+              roundWind: shouldRepeat
+                ? roundWind
+                : round === roundCap
+                  ? nextWind(roundWind, 1, isSanma)
+                  : roundWind,
+              round: shouldRepeat ? round : round === roundCap ? 1 : round + 1,
+              repeats: shouldRepeat ? repeats + 1 : 0,
+            }
+          : {}),
+        scores: scores_,
+        riichiSticks: locState.scoreRiichiSticks ? 0 : riichiSticks,
+        riichi: locState.scoreRiichiSticks
+          ? replicate(false, isSanma ? 3 : 4)
+          : riichi,
+      }),
+    );
 
     goToCompass(scores);
   };
@@ -631,7 +634,7 @@ function CalculatorWithGame({
             inCalculator
             settings={settings}
             onSettingsChange={async (s) => {
-              await db.setSettings("$global", s);
+              await Effect.runPromise(db.setSettings("$global", s));
               updateHand(initialHand);
             }}
             onClose={() => {

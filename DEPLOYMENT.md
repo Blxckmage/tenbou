@@ -53,8 +53,7 @@ restore it with the printed IDs filled in.)
 bun install          # install with the pinned Bun runtime
 bun run test         # sanity check
 bun run build        # tsc + vite → dist/
-bun run deploy:worker # Worker deploy via the package script
-bunx wrangler deploy # Worker + assets; prints the workers.dev URL
+bun run deploy:worker # Worker + assets; prints the workers.dev URL
 ```
 
 Redeploys repeat these commands. Front- and backend ship

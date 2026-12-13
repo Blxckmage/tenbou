@@ -1,3 +1,4 @@
+import { Effect, Option } from "effect";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HiCog } from "react-icons/hi";
@@ -79,9 +80,9 @@ export default function App() {
               </Button>
               <Button
                 onClick={async () => {
-                  const res = await db.getSettings("$global");
-                  if (!res.ok) {
-                    await db.setSettings("$global", DefaultSettings);
+                  const res = await Effect.runPromise(db.getSettings("$global"));
+                  if (Option.isNone(res)) {
+                    await Effect.runPromise(db.setSettings("$global", DefaultSettings));
                   }
                   const state: CalculatorState = { t: "load", id: "$global" };
                   void navigate("/calculator", { state, replace: true });

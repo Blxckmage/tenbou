@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -168,9 +169,9 @@ function CompassWithGame({
     if (!roomCode || !actionInProgress) {
       return;
     }
-    void db.acquirePen();
+    void Effect.runPromise(db.acquirePen());
     return () => {
-      void db.releasePen();
+      void Effect.runPromise(db.releasePen());
     };
   }, [roomCode, actionInProgress, db]);
 
@@ -183,7 +184,7 @@ function CompassWithGame({
     blockingHolder != null && blockingHolder !== pen.clientId ? (
       <div className="fixed top-2 right-2 z-10 flex items-center gap-2 rounded-lg bg-slate-300 px-2 py-1 text-sm shadow dark:bg-sky-900">
         <span>{t("pen.heldBy", { holder: holderLabel })}</span>
-        <Button small onClick={() => void db.takeOverPen()}>
+        <Button small onClick={() => void Effect.runPromise(db.takeOverPen())}>
           {t("pen.takeOver")}
         </Button>
       </div>
@@ -210,23 +211,23 @@ function CompassWithGame({
       scores_[ix] = scores[ix] + 1000;
       const riichi_ = riichi.slice();
       riichi_[ix] = false;
-      await db.setGame(id, {
+      await Effect.runPromise(db.setGame(id, {
         ...game,
         scores: scores_,
         riichiSticks: riichiSticks - 1,
         riichi: riichi_,
-      });
+      }));
     } else {
       const scores_ = scores.slice();
       scores_[ix] = scores[ix] - 1000;
       const riichi_ = riichi.slice();
       riichi_[ix] = true;
-      await db.setGame(id, {
+      await Effect.runPromise(db.setGame(id, {
         ...game,
         scores: scores_,
         riichiSticks: riichiSticks + 1,
         riichi: riichi_,
-      });
+      }));
     }
   };
 

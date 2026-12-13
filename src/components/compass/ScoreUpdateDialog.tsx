@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HiHashtag, HiMinus, HiPlus } from "react-icons/hi";
@@ -46,7 +47,7 @@ export function ScoreUpdateDialog({
         scores_[scoreUpdater] += scoreUpdateDelta;
         break;
     }
-    await db.setGame(gameId, { ...game, scores: scores_ });
+    await Effect.runPromise(db.setGame(gameId, { ...game, scores: scores_ }));
     onScoreUpdate(game.scores);
     onClose();
   };

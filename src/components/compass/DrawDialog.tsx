@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useImmer } from "use-immer";
@@ -67,26 +68,30 @@ export function DrawDialog({
           (i) =>
             tenpaiPlayers.has(i) && nextWind(bottomWind, i, isSanma) === "1",
         );
-      await db.setGame(gameId, {
-        ...game,
-        bottomWind: repeat ? bottomWind : nextWind(bottomWind, -1, isSanma),
-        roundWind: repeat
-          ? roundWind
-          : round === roundCap
-            ? nextWind(roundWind, 1, isSanma)
-            : roundWind,
-        round: repeat ? round : round === roundCap ? 1 : round + 1,
-        repeats: repeats + 1,
-        scores: scores_,
-        riichi: replicate(false, isSanma ? 3 : 4),
-      });
+      await Effect.runPromise(
+        db.setGame(gameId, {
+          ...game,
+          bottomWind: repeat ? bottomWind : nextWind(bottomWind, -1, isSanma),
+          roundWind: repeat
+            ? roundWind
+            : round === roundCap
+              ? nextWind(roundWind, 1, isSanma)
+              : roundWind,
+          round: repeat ? round : round === roundCap ? 1 : round + 1,
+          repeats: repeats + 1,
+          scores: scores_,
+          riichi: replicate(false, isSanma ? 3 : 4),
+        }),
+      );
       onScoreUpdate(game.scores);
     } else if (drawType === 1) {
-      await db.setGame(gameId, {
-        ...game,
-        repeats: game.repeats + 1,
-        riichi: replicate(false, isSanma ? 3 : 4),
-      });
+      await Effect.runPromise(
+        db.setGame(gameId, {
+          ...game,
+          repeats: game.repeats + 1,
+          riichi: replicate(false, isSanma ? 3 : 4),
+        }),
+      );
     } else {
       const scores_ = game.scores.slice();
       const winDealer = isSanma && settings.sanma === "bisection" ? 6000 : 4000;
@@ -107,12 +112,14 @@ export function DrawDialog({
           scores_[i] += 1000;
         }
       }
-      await db.setGame(gameId, {
-        ...game,
-        scores: scores_,
-        riichi: replicate(false, isSanma ? 3 : 4),
-        riichiSticks: game.riichiSticks - game.riichi.filter((x) => x).length,
-      });
+      await Effect.runPromise(
+        db.setGame(gameId, {
+          ...game,
+          scores: scores_,
+          riichi: replicate(false, isSanma ? 3 : 4),
+          riichiSticks: game.riichiSticks - game.riichi.filter((x) => x).length,
+        }),
+      );
       onScoreUpdate(game.scores);
     }
     onClose();
