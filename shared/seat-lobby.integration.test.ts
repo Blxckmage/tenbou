@@ -166,7 +166,7 @@ describe('Seat Lobby Flow (Integration)', () => {
     // Clear received messages to see only the disconnect effect
     bob.socket.received.length = 0;
 
-    server.disconnect(alice.socket);
+    await server.disconnect(alice.socket);
 
     // Bob should see only their own seat after Alice disconnects
     expect(bob.socket.received).toContainEqual({

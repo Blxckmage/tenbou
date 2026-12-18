@@ -9,11 +9,16 @@ import Button from "../Button";
 
 export interface SeatLobbyProps {
   code: string;
-  occupiedSeats: Array<{ seat: Wind; nickname: string | null }>;
+  occupiedSeats: Array<{
+    seat: Wind;
+    clientId: string;
+    nickname: string | null;
+  }>;
+  ownClientId: string | null;
   deviceNickname: string;
   isPenHolder: boolean;
+  penHolderName: string | null;
   onSeatSelected: (seat: Wind) => void | Promise<void>;
-  onGameReady: () => void;
   error?: string | null;
   // Seats in this Game: three for sanma, four for yonma (GLOSSARY.md, `Seat`).
   totalSeats?: 3 | 4;
@@ -22,10 +27,11 @@ export interface SeatLobbyProps {
 export function SeatLobby({
   code,
   occupiedSeats,
+  ownClientId,
   deviceNickname,
   isPenHolder,
+  penHolderName,
   onSeatSelected,
-  onGameReady,
   error: externalError,
   totalSeats = 4,
 }: SeatLobbyProps) {
@@ -63,12 +69,6 @@ export function SeatLobby({
     }
   };
 
-  const handleGameReady = () => {
-    if (allSeatsOccupied && isPenHolder) {
-      onGameReady();
-    }
-  };
-
   const handleBack = () => {
     navigate(-1);
   };
@@ -80,8 +80,9 @@ export function SeatLobby({
   };
 
   const shownError = externalError ?? error;
+  // Own Seat is by ClientId, never by Nickname: two phones may share one.
   const userSeat = occupiedSeats.find(
-    (s) => s.nickname === deviceNickname
+    (s) => ownClientId != null && s.clientId === ownClientId,
   );
 
   const getStatusMessage = () => {
@@ -89,16 +90,6 @@ export function SeatLobby({
       return t("home.gameReady");
     }
     return t("home.waitingForPlayers", { count: remainingSeats });
-  };
-
-  const getStartButtonLabel = () => {
-    if (!allSeatsOccupied) {
-      return t("common.waiting");
-    }
-    if (!isPenHolder) {
-      return t("home.hostWillStart");
-    }
-    return t("home.startGame");
   };
 
   return (
@@ -168,9 +159,11 @@ export function SeatLobby({
       {/* Status Message */}
       <div className="text-center">
         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">{getStatusMessage()}</p>
-        {!isPenHolder && allSeatsOccupied && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">{t("home.hostWillStart")}</p>
-        )}
+        {isPenHolder ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400">{t("pen.youHold")}</p>
+        ) : penHolderName ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400">{t("pen.heldBy", { holder: penHolderName })}</p>
+        ) : null}
       </div>
 
       {/* Error Message */}
@@ -180,14 +173,9 @@ export function SeatLobby({
         </div>
       )}
 
-      {/* Action Buttons */}
+      {/* Action Buttons. There is no Start step: the Room swaps to the
+          Compass the moment the last Seat fills (#35). */}
       <div className="flex gap-x-3">
-        <Button
-          onClick={handleGameReady}
-          disabled={!allSeatsOccupied || !isPenHolder || loading}
-        >
-          {getStartButtonLabel()}
-        </Button>
         <Button onClick={handleBack}>
           {t("common.back")}
         </Button>

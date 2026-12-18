@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import clsx from "clsx";
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { HiArrowLeft, HiArrowUp, HiCog } from "react-icons/hi";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -180,11 +181,30 @@ function CompassWithGame({
   const blockingHolder = roomCode ? (pen.deniedBy ?? pen.holder) : null;
   // The badge names the phone by its Nickname, never by a Seat or an account.
   const holderLabel = nicknameOf(presence, blockingHolder) ?? "";
+  const handleTakeOver = () => {
+    void Effect.runPromise(db.takeOverPen()).then((result) => {
+      if (!result.ok && result.superseded) {
+        toast.error(t("pen.superseded"));
+      }
+    });
+  };
+  // Losing the Pen to a takeover is told apart from the generic held-by
+  // banner, so the previous holder knows what happened (#35).
+  const lostLabel =
+    roomCode && pen.lostPenTo != null && pen.lostPenTo !== pen.clientId
+      ? (nicknameOf(presence, pen.lostPenTo) ?? "")
+      : null;
+  const penBannerLabel =
+    lostLabel != null
+      ? t("pen.lostTo", { holder: lostLabel })
+      : blockingHolder != null && blockingHolder !== pen.clientId
+        ? t("pen.heldBy", { holder: holderLabel })
+        : null;
   const penBanner =
-    blockingHolder != null && blockingHolder !== pen.clientId ? (
+    penBannerLabel != null ? (
       <div className="fixed top-2 right-2 z-10 flex items-center gap-2 rounded-lg bg-slate-300 px-2 py-1 text-sm shadow dark:bg-sky-900">
-        <span>{t("pen.heldBy", { holder: holderLabel })}</span>
-        <Button small onClick={() => void Effect.runPromise(db.takeOverPen())}>
+        <span>{penBannerLabel}</span>
+        <Button small onClick={handleTakeOver}>
           {t("pen.takeOver")}
         </Button>
       </div>

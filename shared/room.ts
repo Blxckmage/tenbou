@@ -4,7 +4,9 @@ import { GameSchema, type Game, WindSchema, type Wind } from "./game";
 
 // Seats are now delivered as a full snapshot and every Client may see every
 // Seat, so older Clients would reject the new message. They must reload.
-export const ROOM_PROTOCOL_VERSION = 3;
+// Version 4 adds the optional hello clientId used to rebind a returning
+// Client to its persisted identity after a server restart (#35).
+export const ROOM_PROTOCOL_VERSION = 4;
 export const ROOM_CODE_LENGTH = 6;
 // Omits look-alikes: 0/O and 1/I.
 export const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -65,6 +67,10 @@ export const ClientRoomMessageSchema = Schema.Union(
     protocol: Schema.Int,
     nickname: Schema.optional(Schema.String),
     seat: Schema.optional(WindSchema),
+    // The ClientId from the welcome of a previous connection, presented
+    // again so the server can rebind this socket to its persisted identity
+    // after a restart. Absent for a first join.
+    clientId: Schema.optional(Schema.String),
   }).pipe(Schema.mutable),
   Schema.Struct({ t: Schema.Literal("acquire") }).pipe(Schema.mutable),
   Schema.Struct({
@@ -160,13 +166,45 @@ export interface RoomExpiryStore {
   set: (expiresAt: RoomDeadline) => Promise<void>;
 }
 
+// The rest of a Room's server-side state lives only in memory today, so a
+// Durable Object eviction resets the Version under the persisted Game and
+// drops the Pen, presence, seats and the Client counter (#35). One blob
+// persisted through this seam survives the restart; the socket map cannot
+// be persisted and is rebuilt as Clients rebind (see hello's clientId).
+export const RoomPersistedStateSchema = Schema.Struct({
+  version: Schema.Int.pipe(Schema.nonNegative()),
+  pen: Schema.Struct({
+    holder: ClientIdOrNullSchema,
+    expiresAt: Schema.Number.pipe(Schema.nonNegative()),
+  }),
+  presence: Schema.mutable(Schema.Array(PresenceEntrySchema)),
+  seats: Schema.mutable(Schema.Array(SeatAssignmentSchema)),
+  nextClient: Schema.Int.pipe(Schema.greaterThanOrEqualTo(1)),
+});
+export type RoomPersistedState = typeof RoomPersistedStateSchema.Type;
+
+export const isRoomPersistedState: (
+  value: unknown,
+) => value is RoomPersistedState = Schema.is(RoomPersistedStateSchema);
+
+export interface RoomStateStore {
+  get: () => Promise<RoomPersistedState | undefined>;
+  set: (state: RoomPersistedState) => Promise<void>;
+}
+
 export interface PenView {
   holder: ClientId | null;
   clientId: ClientId | null;
   deniedBy: ClientId | null;
+  // Set when this Client held the Pen and lost it to a takeover, so the UI
+  // can say so instead of showing the generic held-by banner. Cleared when
+  // this Client next holds the Pen.
+  lostPenTo: ClientId | null;
 }
 
-export type PenResult = { ok: true } | { ok: false; holder: ClientId | null };
+export type PenResult =
+  | { ok: true }
+  | { ok: false; holder: ClientId | null; superseded?: boolean };
 
 export interface PenSession {
   holder: ClientId | null;
@@ -255,6 +293,10 @@ export interface RoomContext {
   // Absent when the caller does not own a Room lifetime, such as a protocol
   // test that only exercises the Pen and Version.
   expiry?: { expiresAt: RoomDeadline; extend: () => Promise<void> };
+  // Persists the persisted state (Version included) before a Game write lands,
+  // so a crash cannot pair a new Game with an old Version. Absent in tests
+  // that construct a context by hand.
+  persistState?: () => Promise<void>;
 }
 
 export interface RoomDelivery {
@@ -319,9 +361,15 @@ async function currentGame(ctx: RoomContext): Promise<Game | undefined> {
 
 // Advance the Version in the same synchronous step as the check that
 // authorised the write, then hold reads until the Game write has landed.
+// The persisted state (with the new Version) is written before the Game:
+// a crash in between leaves the advanced Version over the old Game, so a
+// stale write is refused and its writer resyncs, never the reverse (#35).
 async function commitWrite(ctx: RoomContext, game: Game): Promise<void> {
   ctx.version.value += 1;
-  const write = ctx.store.set(game);
+  const write = (async () => {
+    await ctx.persistState?.();
+    await ctx.store.set(game);
+  })();
   ctx.writeBarrier.current = write;
   await write;
 }
@@ -385,7 +433,11 @@ export async function handleRoomMessage(
     // shows Seats the Game actually has, and a stray Client cannot claim a
     // phantom fourth Seat.
     if (message.seat !== undefined) {
-      const isOccupied = Array.from(ctx.seats.values()).includes(message.seat);
+      // Occupied by another Client: a returning Client rebound to its
+      // persisted identity re-proposes its own Seat and must keep it (#35).
+      const isOccupied = [...ctx.seats.entries()].some(
+        ([owner, seat]) => owner !== client && seat === message.seat,
+      );
       const seatInGame = Number(message.seat) - 1 < game.scores.length;
       if (isOccupied || !seatInGame) {
         return [
@@ -533,16 +585,24 @@ export class RoomServer {
   private expiryStore: RoomExpiryStore | undefined;
   private expiresAt: RoomDeadline = 0;
   private expiryReady: Promise<void> | null = null;
+  private stateStore: RoomStateStore | undefined;
+  private stateReady: Promise<void> | null = null;
+  private stateLoaded = false;
 
   constructor(
     store: RoomStore,
     sockets: () => RoomSocket[],
-    options: { now?: () => number; expiry?: RoomExpiryStore } = {},
+    options: {
+      now?: () => number;
+      expiry?: RoomExpiryStore;
+      state?: RoomStateStore;
+    } = {},
   ) {
     this.store = store;
     this.sockets = sockets;
     this.now = options.now ?? Date.now;
     this.expiryStore = options.expiry;
+    this.stateStore = options.state;
   }
 
   private context(): RoomContext {
@@ -567,7 +627,102 @@ export class RoomServer {
             },
           }
         : undefined,
+      persistState: () => this.persistState(),
     };
+  }
+
+  private stateSnapshot(): RoomPersistedState {
+    return {
+      version: this.versionState.value,
+      pen: {
+        holder: this.penState.holder,
+        expiresAt: this.penState.expiresAt,
+      },
+      presence: presenceList(this.presenceState),
+      seats: seatList(this.seats),
+      nextClient: this.nextClient,
+    };
+  }
+
+  private async persistState(): Promise<void> {
+    if (this.stateStore == null) {
+      return;
+    }
+    await this.stateStore.set(this.stateSnapshot());
+  }
+
+  // Load the persisted state once per instance: after a successful load
+  // this instance's memory is authoritative and every mutation persists
+  // through it. A missing blob (a Room created before #35) or an invalid
+  // one starts from defaults and persists them, so the next restart loads
+  // a Version instead of resetting it again. A store *error* is different:
+  // it propagates and the load is retried next time, so a transient failure
+  // can never overwrite a good blob with Version 0 defaults.
+  private ensureState(): Promise<void> {
+    const store = this.stateStore;
+    if (store == null || this.stateLoaded) {
+      return Promise.resolve();
+    }
+    if (this.stateReady != null) {
+      return this.stateReady;
+    }
+    const ready = (async () => {
+      const stored: unknown = await store.get();
+      if (isRoomPersistedState(stored)) {
+        this.versionState.value = stored.version;
+        this.penState.holder = stored.pen.holder;
+        this.penState.expiresAt = stored.pen.expiresAt;
+        this.presenceState.members = new Map(
+          stored.presence.map((entry) => [entry.clientId, entry.nickname]),
+        );
+        this.seats.clear();
+        for (const { clientId, seat } of stored.seats) {
+          this.seats.set(clientId, seat);
+        }
+        this.nextClient = stored.nextClient;
+      } else {
+        await this.persistState();
+      }
+      this.stateLoaded = true;
+    })();
+    this.stateReady = ready;
+    // Coalesce concurrent loads, but forget the settled promise like the
+    // expiry lookup: a failed load must be retryable by the next caller.
+    const forget = () => {
+      if (this.stateReady === ready) {
+        this.stateReady = null;
+      }
+    };
+    void ready.then(forget, forget);
+    return ready;
+  }
+
+  // A returning Client presents the ClientId from its previous welcome.
+  // The rebind is honoured only for an identity the persisted state knows
+  // and that no live socket currently holds — including sockets restored
+  // by hibernation that have not sent anything since (they are live but
+  // not yet mapped, so a rebind while one exists could steal a silent
+  // Client's identity; those Clients simply rejoin as strangers, as
+  // before #35).
+  private rebindable(rebindId: ClientId, socket: RoomSocket): boolean {
+    const known =
+      this.presenceState.members.has(rebindId) ||
+      this.seats.has(rebindId) ||
+      this.penState.holder === rebindId;
+    if (!known) {
+      return false;
+    }
+    for (const [other, id] of this.clients) {
+      if (id === rebindId && other !== socket) {
+        return false;
+      }
+    }
+    for (const live of this.sockets()) {
+      if (live !== socket && !this.clients.has(live)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private register(socket: RoomSocket): ClientId {
@@ -612,9 +767,11 @@ export class RoomServer {
   }
 
   // The Worker calls this once when a Room is created so an abandoned Room
-  // still gets an alarm even if no Client ever connects.
-  start(): Promise<void> {
-    return this.ensureExpiry();
+  // still gets an alarm even if no Client ever connects. The persisted state loads
+  // first so alarmAt already reflects a persisted Pen after a restart.
+  async start(): Promise<void> {
+    await this.ensureState();
+    await this.ensureExpiry();
   }
 
   private ensureExpiry(): Promise<void> {
@@ -653,6 +810,7 @@ export class RoomServer {
   }
 
   async expire(now: number = this.now()): Promise<void> {
+    await this.ensureState();
     await this.ensureExpiry();
     const expiredRoom = this.isExpired(now);
     if (expiredRoom) {
@@ -663,15 +821,17 @@ export class RoomServer {
     if (expiredRoom) {
       deliveries.push(roomExpiredError(null));
     }
+    await this.persistState();
     this.deliver(deliveries);
   }
 
-  disconnect(socket: RoomSocket): void {
+  async disconnect(socket: RoomSocket): Promise<void> {
     const client = this.clients.get(socket);
     this.clients.delete(socket);
     if (client == null) {
       return;
     }
+    await this.ensureState();
     // A phone leaving is a presence change for everyone still connected, and
     // it drops its Pen too. Neither depends on the phone's Nickname.
     this.presenceState.members.delete(client);
@@ -685,6 +845,9 @@ export class RoomServer {
       this.penState.expiresAt = 0;
       deliveries.push({ target: null, message: { t: "pen", holder: null } });
     }
+    // Persisted before the broadcasts land, so an eviction in between
+    // cannot resurrect this Client's presence, Seat or Pen (#35).
+    await this.persistState();
     this.deliver(deliveries);
   }
 
@@ -712,8 +875,32 @@ export class RoomServer {
       socket.send(JSON.stringify({ t: "error", code: "invalid-message" }));
       return;
     }
+    await this.ensureState();
     await this.ensureExpiry();
-    const client = this.register(socket);
-    this.deliver(await handleRoomMessage(this.context(), parsed, client));
+    let client = this.register(socket);
+    if (
+      parsed.t === "hello" &&
+      parsed.clientId !== undefined &&
+      parsed.clientId !== client &&
+      this.rebindable(parsed.clientId, socket)
+    ) {
+      // Rebind this socket to the returning Client's persisted identity
+      // and tell it at once: the welcome sent at connect named the fresh
+      // registration, which the rebind supersedes. The fresh registration
+      // may already have entered presence (an earlier hello on this
+      // socket that was refused is now honoured); it goes away here.
+      this.presenceState.members.delete(client);
+      this.seats.delete(client);
+      this.clients.set(socket, parsed.clientId);
+      client = parsed.clientId;
+      socket.send(JSON.stringify({ t: "welcome", clientId: client }));
+    }
+    const deliveries = await handleRoomMessage(
+      this.context(),
+      parsed,
+      client,
+    );
+    await this.persistState();
+    this.deliver(deliveries);
   }
 }

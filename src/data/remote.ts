@@ -15,7 +15,7 @@ import {
   type ServerRoomMessage,
   type Wind,
 } from "../../shared/room";
-import { readDeviceNickname } from "../lib/nickname";
+import { NICKNAME_STORAGE_KEY, readDeviceNickname } from "../lib/nickname";
 import { none, type Option, some } from "../lib/option";
 import { type IRepository, type SeatAssignment } from "./interfaces";
 
@@ -26,12 +26,19 @@ export type RoomStatus =
   | { t: "seat-taken" }
   | { t: "not-found" }
   | { t: "expired" }
-  | { t: "error" };
+  | { t: "error" }
+  // The device has no Nickname yet: hello was not sent, and the Room page
+  // asks for one in-flow instead of the join dying on invalid-message (#35).
+  | { t: "nickname-required" }
+  // The server speaks a different protocol version; the Room page asks the
+  // user to reload rather than showing the generic unavailable error.
+  | { t: "protocol-mismatch" };
 
 export interface RoomRepository extends IRepository {
   useStatus: () => RoomStatus;
   getStatus: () => RoomStatus;
   close: () => void;
+  setNickname: (nickname: string) => void;
 }
 
 function serverUrl(): string {
@@ -55,7 +62,11 @@ export type RoomCreationError = RoomCreationFailed | RoomInvalidCode;
 // A pending request cancelled by a close, replacement, or socket drop. This
 // never escapes the repository: boundary methods map it back to the
 // behaviour the old synthetic blocked message produced (#39, Q18).
-class RequestCancelled extends Data.TaggedError("RequestCancelled") {}
+// `superseded` marks the one cancellation caused by a newer request from
+// this same Client, which Pen callers surface distinctly (#35).
+class RequestCancelled extends Data.TaggedError("RequestCancelled")<{
+  readonly superseded?: boolean;
+}> {}
 
 export const createRoom = (
   game: Game,
@@ -94,9 +105,19 @@ export const createRoom = (
 export function remoteRepository(code: string, proposedSeat?: Wind): RoomRepository {
   let snapshot: Option<Game> | null = null;
   let status: RoomStatus = { t: "connecting" };
+  // The ClientId presented for rebind in the next hello, snapshotted when
+  // a socket is created: the fresh welcome for that socket may be
+  // processed before its open handler runs, and must not overwrite the
+  // identity being rebound.
+  let pendingRebindId: string | null = null;
   // The Version the current snapshot was sent at; every write is based on it.
   let version: number = ROOM_INITIAL_VERSION;
-  let pen: PenView = { holder: null, clientId: null, deniedBy: null };
+  let pen: PenView = {
+    holder: null,
+    clientId: null,
+    deniedBy: null,
+    lostPenTo: null,
+  };
   // Connected phones and their labels, replaced only by a presence message so
   // the snapshot stays stable for useSyncExternalStore.
   let presence: PresenceEntry[] = [];
@@ -110,11 +131,18 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     accept: (message: ServerRoomMessage) => boolean;
     resolve: (message: ServerRoomMessage) => void;
     reject: (error: RequestCancelled) => void;
+    queuedMessage?: ClientRoomMessage;
   } | null = null;
   // An action can be cancelled before its acquire reaches the server. Release
   // as soon as that grant lands so a cancelled action never leaves the Pen held.
   let releaseOnGrant = false;
   const queued: ClientRoomMessage[] = [];
+  const dequeue = (message: ClientRoomMessage) => {
+    const at = queued.indexOf(message);
+    if (at >= 0) {
+      queued.splice(at, 1);
+    }
+  };
   const listeners = new Set<() => void>();
 
   const notify = () => {
@@ -151,12 +179,19 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   const penFromHolder = (holder: typeof pen.holder) => ({
     holder,
     deniedBy: holder == null || holder === pen.clientId ? null : holder,
+    lostPenTo:
+      holder != null && holder === pen.clientId ? null : pen.lostPenTo,
   });
 
   const process = (message: ServerRoomMessage) => {
     switch (message.t) {
       case "welcome":
-        setPen({ ...pen, clientId: message.clientId });
+        setPen({
+          ...pen,
+          clientId: message.clientId,
+          lostPenTo:
+            pen.holder === message.clientId ? null : pen.lostPenTo,
+        });
         return;
       case "presence":
         presence = message.clients;
@@ -178,7 +213,17 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         setPen({ ...pen, deniedBy: message.holder });
         return;
       case "pen-lost":
-        setPen({ ...pen, holder: message.winner, deniedBy: message.winner });
+        setPen({
+          ...pen,
+          holder: message.winner,
+          deniedBy: message.winner,
+          // Only the previous holder is told it lost the Pen; everyone
+          // else just sees the new holder in the usual banner.
+          lostPenTo:
+            pen.holder != null && pen.holder === pen.clientId
+              ? message.winner
+              : pen.lostPenTo,
+        });
         return;
       // A Seat snapshot replaces the previous list, so a Client that left
       // frees its Seat everywhere.
@@ -199,10 +244,31 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
           // Keep the repository alive and let the Lobby ask for another Seat;
           // the next proposal creates a fresh repository anyway.
           update(snapshot ?? none(), { t: "seat-taken" });
+        } else if (message.code === "protocol-mismatch") {
+          // Keep the socket as it was; the Room page offers a reload, which
+          // is the remedy older Clients were always told to use (#35).
+          update(snapshot ?? none(), { t: "protocol-mismatch" });
         } else {
           update(snapshot ?? none(), { t: "error" });
         }
         return;
+    }
+  };
+
+  // hello presents the ClientId of a previous connection when this Client
+  // has one, so after a server restart the server can rebind this socket
+  // to the persisted identity (presence, Seat, Pen) instead of minting a
+  // stranger (#35). A first join has no id to present.
+  const sendHello = (nickname: string) => {
+    send({
+      t: "hello",
+      protocol: ROOM_PROTOCOL_VERSION,
+      nickname,
+      ...(proposedSeat ? { seat: proposedSeat } : {}),
+      ...(pendingRebindId != null ? { clientId: pendingRebindId } : {}),
+    });
+    for (const message of queued.splice(0)) {
+      send(message);
     }
   };
 
@@ -215,6 +281,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       clearTimeout(retry);
       retry = undefined;
     }
+    pendingRebindId = pen.clientId;
     const next = new WebSocket(
       `${serverUrl().replace(/^http/, "ws")}/rooms/${code}/ws`,
     );
@@ -223,17 +290,15 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       if (socket === next) {
         // The device Nickname is read at connect time, so a reload or a new
         // join reuses the label saved on this device. It is a label only: the
-        // server does not use it to decide anything.
-        const nickname = readDeviceNickname();
-        send({
-          t: "hello",
-          protocol: ROOM_PROTOCOL_VERSION,
-          ...(nickname ? { nickname } : {}),
-          ...(proposedSeat ? { seat: proposedSeat } : {}),
-        });
-        for (const message of queued.splice(0)) {
-          send(message);
+        // server does not use it to decide anything. Without one, hello is
+        // not sent at all and the Room page asks for a Nickname in-flow
+        // (#35); queued messages wait for that hello.
+        const nickname = readDeviceNickname()?.trim();
+        if (!nickname) {
+          update(snapshot ?? none(), { t: "nickname-required" });
+          return;
         }
+        sendHello(nickname);
       }
     };
     next.onmessage = (event: MessageEvent) => {
@@ -262,10 +327,16 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         return;
       }
       // A dropped Client becomes a Viewer: it cannot hold the Pen, send a
-      // heartbeat, or leave a write pending while the socket is gone.
-      setPen({ ...pen, holder: null, deniedBy: null });
+      // heartbeat, or leave a write pending while the socket is gone. The
+      // claimed ClientId itself is kept, for the next hello.
+      setPen({ ...pen, holder: null, deniedBy: null, lostPenTo: null });
       if (pending != null) {
-        pending.reject(new RequestCancelled());
+        // Its queued copy goes with it, or the reconnect would send a
+        // request the caller was already told had failed (#35).
+        if (pending.queuedMessage != null) {
+          dequeue(pending.queuedMessage);
+        }
+        pending.reject(new RequestCancelled({}));
         pending = null;
       }
       if (snapshot?.ok) {
@@ -273,6 +344,9 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         // resyncs. Nothing is queued; writes are refused while reconnecting.
         update(snapshot, { t: "reconnecting" });
         retry = setTimeout(connect, 1000);
+      } else if (!readDeviceNickname()?.trim()) {
+        // Still waiting on a Nickname: the prompt stays up across the drop.
+        update(none(), { t: "nickname-required" });
       } else {
         update(none(), { t: "error" });
       }
@@ -306,8 +380,17 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       return Effect.succeed<ServerRoomMessage>({ t: "blocked", holder: null });
     }
     return Effect.async<ServerRoomMessage, RequestCancelled>((resume) => {
-      pending?.reject(new RequestCancelled());
-      const entry = {
+      // A newer request supersedes the pending one. Its queued copy (if
+      // the socket was down) is removed with it, so a cancelled request
+      // can never fire on reconnect (#35).
+      const previous = pending;
+      if (previous != null) {
+        if (previous.queuedMessage != null) {
+          dequeue(previous.queuedMessage);
+        }
+        previous.reject(new RequestCancelled({ superseded: true }));
+      }
+      const entry: NonNullable<typeof pending> = {
         accept,
         resolve: (reply: ServerRoomMessage) =>
           resume(Effect.succeed(reply)),
@@ -318,10 +401,14 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         send(message);
       } else {
         queued.push(message);
+        entry.queuedMessage = message;
       }
       return Effect.sync(() => {
         if (pending === entry) {
           pending = null;
+        }
+        if (entry.queuedMessage != null) {
+          dequeue(entry.queuedMessage);
         }
       });
     });
@@ -346,17 +433,21 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       () => Effect.void,
     );
 
+  // Terminal for getGame subscribers: reconnecting and nickname-required
+  // wait for a resync or the user; these answer with what we have.
+  const isTerminalStatus = (value: RoomStatus) =>
+    value.t === "not-found" ||
+    value.t === "expired" ||
+    value.t === "error" ||
+    value.t === "protocol-mismatch";
+
   const getGameEffect = (): Effect.Effect<
     EffectOption.Option<Game>,
     never
   > =>
     Effect.async((resume) => {
       ensureConnected();
-      if (
-        status.t === "not-found" ||
-        status.t === "expired" ||
-        status.t === "error"
-      ) {
+      if (isTerminalStatus(status)) {
         resume(Effect.succeed(toEffectOption(snapshot ?? none())));
         return;
       }
@@ -368,11 +459,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         if (snapshot != null) {
           unsubscribe();
           resume(Effect.succeed(toEffectOption(snapshot)));
-        } else if (
-          status.t === "not-found" ||
-          status.t === "expired" ||
-          status.t === "error"
-        ) {
+        } else if (isTerminalStatus(status)) {
           unsubscribe();
           resume(Effect.succeed(EffectOption.none()));
         }
@@ -409,22 +496,27 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
     });
 
   // Cancellation maps back to the blocked reply the sentinel used to
-  // synthesize, preserving penReply's observable behaviour (#39, Q18).
-  const cancelledAsBlocked = (
-    effect: Effect.Effect<ServerRoomMessage, RequestCancelled>,
+  // synthesize, preserving penReply's observable behaviour (#39, Q18) —
+  // except a newer request from this Client superseding this one, which
+  // is reported as superseded instead of a false "blocked by holder" (#35).
+  const penRequest = (
+    message: ClientRoomMessage,
+    accept: (reply: ServerRoomMessage) => boolean,
   ) =>
-    Effect.catchAll(effect, () =>
-      Effect.succeed<ServerRoomMessage>({ t: "blocked", holder: null }),
+    Effect.catchAll(
+      Effect.map(request(message, accept), penReply),
+      (error: RequestCancelled) =>
+        Effect.succeed<PenResult>(
+          error.superseded
+            ? { ok: false, holder: null, superseded: true }
+            : { ok: false, holder: null },
+        ),
     );
 
   const acquirePenEffect = () =>
     Effect.gen(function* () {
       releaseOnGrant = false;
-      const result = penReply(
-        yield* cancelledAsBlocked(
-          request({ t: "acquire" }, (reply) => granted(reply)),
-        ),
-      );
+      const result = yield* penRequest({ t: "acquire" }, granted);
       if (result.ok && releaseOnGrant) {
         setPen({ ...pen, holder: null, deniedBy: null });
         yield* sendRelease();
@@ -446,16 +538,32 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
 
   const takeOverPenEffect = () =>
     Effect.gen(function* () {
-      return penReply(
-        yield* cancelledAsBlocked(
-          request({ t: "takeover", from: pen.holder }, (reply) =>
-            granted(reply),
-          ),
-        ),
-      );
+      return yield* penRequest({ t: "takeover", from: pen.holder }, granted);
     });
 
+  // The in-flow answer to a nickname-required status: save the label the
+  // way the join dialogs do, then join on the waiting socket (or the next
+  // one, if it already dropped).
+  const setNickname = (nickname: string) => {
+    const label = nickname.trim();
+    if (!label) {
+      return;
+    }
+    globalThis.localStorage?.setItem(NICKNAME_STORAGE_KEY, label);
+    if (
+      socket != null &&
+      socket.readyState === WebSocket.OPEN &&
+      status.t === "nickname-required"
+    ) {
+      update(snapshot ?? none(), { t: "connecting" });
+      sendHello(label);
+    } else {
+      ensureConnected();
+    }
+  };
+
   return {
+    setNickname,
     getGame: (_id: string) => getGameEffect(),
     setGame: (id: string, game: Game) => setGameEffect(id, game),
     useGame: () => useSyncExternalStore(subscribe, () => snapshot),
@@ -494,7 +602,7 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
         heartbeat = undefined;
       }
       if (pending != null) {
-        pending.reject(new RequestCancelled());
+        pending.reject(new RequestCancelled({}));
         pending = null;
       }
       queued.length = 0;

@@ -1,9 +1,10 @@
 import { Effect } from "effect";
 import { useEffect, useMemo, useState } from "react";
+import toast, { Toaster } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { isRoomCode, type Wind } from "../../shared/room";
+import { isRoomCode, nicknameOf, type Wind } from "../../shared/room";
 import Button from "../components/Button";
 import { SeatLobby } from "../components/home/SeatLobby";
 import { remoteRepository } from "../data/remote";
@@ -35,6 +36,9 @@ function RoomView({ code }: { code: string }) {
   const seatAssignments = repository.useSeats();
   const presence = repository.usePresence();
   const game = repository.useGame(`room:${code}`);
+  // Hoisted above every early return: usePen is a hook, and calling it only
+  // on the non-error path changed the hook count when status flipped (#35).
+  const pen = repository.usePen();
   // A sanma Game has three Seats, so its Lobby must complete at three —
   // hardcoding four would strand a sanma Room in the Lobby forever.
   const totalSeats = seatCountForScores(game?.ok ? game.value.scores.length : undefined);
@@ -55,7 +59,8 @@ function RoomView({ code }: { code: string }) {
   if (
     status.t === "not-found" ||
     status.t === "expired" ||
-    status.t === "error"
+    status.t === "error" ||
+    status.t === "protocol-mismatch"
   ) {
     return (
       <RoomError
@@ -65,9 +70,17 @@ function RoomView({ code }: { code: string }) {
             ? "compass.roomDoesNotExist"
             : status.t === "expired"
               ? "compass.roomExpired"
-              : "compass.roomUnavailable"
+              : status.t === "protocol-mismatch"
+                ? "compass.roomProtocolMismatch"
+                : "compass.roomUnavailable"
         }
       />
+    );
+  }
+
+  if (status.t === "nickname-required") {
+    return (
+      <NicknamePrompt onSubmit={(nickname) => repository.setNickname(nickname)} />
     );
   }
   // Show SeatLobby if any seats are empty; show Compass once every Seat in
@@ -75,7 +88,6 @@ function RoomView({ code }: { code: string }) {
   const showSeatLobby = seatAssignments.length < totalSeats;
 
   // Derive isPenHolder: check if current client holds the Pen
-  const pen = repository.usePen();
   const isPenHolder = pen.clientId != null && pen.holder === pen.clientId && pen.holder != null;
 
   // Load device nickname from localStorage; default to empty string
@@ -89,36 +101,44 @@ function RoomView({ code }: { code: string }) {
   if (showSeatLobby) {
     const occupiedSeats = seatAssignments.map((assignment) => ({
       seat: assignment.seat,
+      clientId: assignment.clientId,
       nickname:
         presence.find((entry) => entry.clientId === assignment.clientId)
           ?.nickname ?? null,
     }));
 
     return (
-      <SeatLobby
-        code={code}
-        occupiedSeats={occupiedSeats}
-        deviceNickname={deviceNickname}
-        isPenHolder={isPenHolder}
-        totalSeats={totalSeats}
-        error={seatError}
-        onSeatSelected={(seat: Wind) => {
-          setSeatError(null);
-          setProposedSeat(seat);
-          writeDeviceSeat(seat); // issue #19: persist seat to localStorage
-          void Effect.runPromise(repository.acquirePen()); // issue #24: auto-acquire pen on seat selection
-        }}
-        onGameReady={() => {
-          void navigate(`/room/${code}`, {
-            state: { created },
-          });
-        }}
-      />
+      <>
+        <Toaster position="top-center" />
+        <SeatLobby
+          code={code}
+          occupiedSeats={occupiedSeats}
+          ownClientId={pen.clientId}
+          deviceNickname={deviceNickname}
+          isPenHolder={isPenHolder}
+          penHolderName={nicknameOf(presence, pen.holder)}
+          totalSeats={totalSeats}
+          error={seatError}
+          onSeatSelected={(seat: Wind) => {
+            setSeatError(null);
+            setProposedSeat(seat);
+            writeDeviceSeat(seat); // issue #19: persist seat to localStorage
+            // issue #24: auto-acquire pen on seat selection; a rapid second
+            // selection supersedes this acquire instead of being blocked.
+            void Effect.runPromise(repository.acquirePen()).then((result) => {
+              if (!result.ok && result.superseded) {
+                toast.error(t("pen.superseded"));
+              }
+            });
+          }}
+        />
+      </>
     );
   }
 
   return (
     <DbContext.Provider value={repository}>
+      <Toaster position="top-center" />
       <Compass
         gameId={`room:${code}`}
         roomCode={code}
@@ -144,6 +164,53 @@ function RoomView({ code }: { code: string }) {
   );
 }
 
+// The in-flow answer to a nickname-required status (#35): the same
+// trim-and-require rule as the join dialogs, saved to this device before
+// the repository joins.
+function NicknamePrompt({ onSubmit }: { onSubmit: (nickname: string) => void }) {
+  const { t } = useTranslation();
+  const [nickname, setNickname] = useState("");
+  const label = nickname.trim();
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
+      <form
+        className="flex flex-col items-center justify-center gap-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (label) {
+            onSubmit(label);
+          }
+        }}
+      >
+        <div className="text-lg">{t("compass.nicknameRequired")}</div>
+        <label className="flex flex-col items-center justify-center gap-y-1">
+          <span className="text-lg">{t("home.nickname")}</span>
+          <input
+            autoFocus
+            value={nickname}
+            maxLength={32}
+            placeholder={t("home.nicknamePlaceholder")}
+            className="h-10 w-64 rounded-xl bg-slate-300 p-2 text-center text-xl dark:bg-sky-900"
+            onChange={(e) => setNickname(e.target.value)}
+          />
+        </label>
+        <Button
+          small
+          disabled={!label}
+          onClick={() => {
+            if (label) {
+              onSubmit(label);
+            }
+          }}
+        >
+          {t("common.continue")}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
 function RoomError({
   code,
   message,
@@ -152,17 +219,21 @@ function RoomError({
   message:
     | "compass.roomDoesNotExist"
     | "compass.roomExpired"
-    | "compass.roomUnavailable";
+    | "compass.roomUnavailable"
+    | "compass.roomProtocolMismatch";
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const expired = message === "compass.roomExpired";
+  const reload = message === "compass.roomProtocolMismatch";
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
       <div className="font-mono">{t(message, { code })}</div>
       <Button
         onClick={() => {
-          if (expired) {
+          if (reload) {
+            window.location.reload();
+          } else if (expired) {
             const state: CompassState = { t: "load", id: "$tools" };
             void navigate("/compass", { state, replace: true });
           } else {
@@ -170,7 +241,11 @@ function RoomError({
           }
         }}
       >
-        {expired ? t("compass.backToCompass") : t("common.continue")}
+        {reload
+          ? t("compass.reload")
+          : expired
+            ? t("compass.backToCompass")
+            : t("common.continue")}
       </Button>
     </div>
   );

@@ -12,6 +12,8 @@ import {
   ROOM_TTL_MS,
   type RoomExpiryStore,
   RoomServer,
+  type RoomPersistedState,
+  type RoomStateStore,
   type RoomSocket,
   type RoomStore,
   type ServerRoomMessage,
@@ -64,6 +66,17 @@ function memoryExpiry(initial?: number): RoomExpiryStore {
   };
 }
 
+function memoryState(initial?: RoomPersistedState): RoomStateStore {
+  let current = initial;
+  return {
+    get: () => Promise.resolve(current),
+    set: (next) => {
+      current = next;
+      return Promise.resolve();
+    },
+  };
+}
+
 type FakeSocket = RoomSocket & { received: ServerRoomMessage[] };
 
 function socket(): FakeSocket {
@@ -80,11 +93,13 @@ function harness(
   now: () => number = Date.now,
   store: RoomStore | undefined = undefined,
   expiry: RoomExpiryStore | undefined = undefined,
+  state: RoomStateStore | undefined = undefined,
 ) {
   const sockets: FakeSocket[] = [];
   const server = new RoomServer(store ?? memoryStore(initial), () => sockets, {
     now,
     expiry,
+    state,
   });
   const join = async (nickname?: string, seat?: Wind) => {
     const next = socket();
@@ -103,7 +118,7 @@ function harness(
     );
     return { socket: next, clientId };
   };
-  return { server, join };
+  return { server, join, sockets };
 }
 
 describe("room protocol", () => {
@@ -259,7 +274,7 @@ describe("room protocol", () => {
   });
 
   it("keeps the Game when the room server restarts over the same store", async () => {
-    const store = memoryStore();
+    const store = memoryStore(game);
     const first = harness(game, Date.now, store);
     const holder = await first.join();
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
@@ -284,6 +299,302 @@ describe("room protocol", () => {
     expect(code).toHaveLength(6);
     expect(isRoomCode(code)).toBe(true);
     expect([...code].every((c) => ROOM_CODE_ALPHABET.includes(c))).toBe(true);
+  });
+});
+
+describe("restart persistence (#35)", () => {
+  const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+  const updated2 = { ...game, scores: [31000, 24000, 21000, 24000] };
+
+  it("never decreases Version across RoomServer recreation with a stored Game", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    const holder = await first.join("Alice");
+    await first.server.receive(holder.socket, JSON.stringify({ t: "acquire" }));
+    await first.server.receive(
+      holder.socket,
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
+    );
+    await first.server.receive(
+      holder.socket,
+      JSON.stringify({ t: "mutate", game: updated2, version: 1 }),
+    );
+
+    // Eviction/restart: a fresh RoomServer over the same stores, started the
+    // way the Worker starts it before any socket connects.
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const bob = await restarted.join("Bob");
+    expect(bob.socket.received).toContainEqual({ t: "version", version: 2 });
+    expect(bob.socket.received).toContainEqual({
+      t: "state",
+      game: updated2,
+      pen: holder.clientId,
+    });
+
+    // A stale write based on the pre-restart Version 1 is refused after Bob
+    // takes the Pen over; the stored Game is untouched.
+    await restarted.server.receive(
+      bob.socket,
+      JSON.stringify({ t: "takeover", from: holder.clientId }),
+    );
+    const stale = { ...game, scores: [1, 2, 3, 4] };
+    await restarted.server.receive(
+      bob.socket,
+      JSON.stringify({ t: "mutate", game: stale, version: 1 }),
+    );
+    expect(bob.socket.received).toContainEqual({
+      t: "state",
+      game: updated2,
+      pen: bob.clientId,
+    });
+
+    const carol = await restarted.join("Carol");
+    expect(carol.socket.received).toContainEqual({
+      t: "state",
+      game: updated2,
+      pen: bob.clientId,
+    });
+    expect(carol.socket.received).not.toContainEqual({
+      t: "state",
+      game: stale,
+      pen: bob.clientId,
+    });
+  });
+
+  it("restores Pen, presence and seats across recreation and rebinds a presented ClientId", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    const alice = await first.join("Alice", "1");
+    await first.join("Bob");
+    await first.server.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+    await first.server.receive(
+      alice.socket,
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
+    );
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const aliceBack = socket();
+    restarted.sockets.push(aliceBack);
+    const freshId = restarted.server.connect(aliceBack);
+    expect(freshId).toBe("phone-3");
+    await restarted.server.receive(
+      aliceBack,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+      }),
+    );
+
+    // Rebind: a second welcome names the rebound identity, presence and the
+    // Seat snapshot carry it (no seat-taken for its own Seat), and the Pen
+    // it held before the restart is its again.
+    expect(aliceBack.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(aliceBack.received).not.toContainEqual({
+      t: "error",
+      code: "seat-taken",
+    });
+    expect(aliceBack.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: alice.clientId, seat: "1" }],
+    });
+    expect(aliceBack.received).toContainEqual({
+      t: "state",
+      game: updated,
+      pen: alice.clientId,
+    });
+
+    await restarted.server.receive(
+      aliceBack,
+      JSON.stringify({ t: "mutate", game: updated2, version: 1 }),
+    );
+    expect(aliceBack.received).toContainEqual({ t: "version", version: 2 });
+
+    // The persisted counter never reissues a phone number after recreation.
+    const carol = await restarted.join("Carol");
+    expect(carol.clientId).toBe("phone-4");
+  });
+
+  it("refuses a hello rebind presentation for a ClientId that is still connected", async () => {
+    const { server, join, sockets } = harness(game, Date.now, undefined, undefined, memoryState());
+    const alice = await join("Alice");
+
+    const intruder = socket();
+    sockets.push(intruder);
+    const intruderId = server.connect(intruder);
+    await server.receive(
+      intruder,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: alice.clientId,
+      }),
+    );
+
+    expect(intruder.received).toContainEqual({
+      t: "welcome",
+      clientId: intruderId,
+    });
+    expect(intruder.received).not.toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(intruder.received).toContainEqual({
+      t: "presence",
+      clients: [
+        { clientId: alice.clientId, nickname: "Alice" },
+        { clientId: intruderId, nickname: "Mallory" },
+      ],
+    });
+  });
+
+  it("initialises a legacy Room with only a stored Game at Version 0 and persists from there", async () => {
+    const store = memoryStore(updated);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    await first.server.start();
+    const alice = await first.join("Alice");
+    expect(alice.socket.received).toContainEqual({ t: "version", version: 0 });
+
+    await first.server.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+    await first.server.receive(
+      alice.socket,
+      JSON.stringify({ t: "mutate", game: updated2, version: 0 }),
+    );
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const bob = await restarted.join("Bob");
+    expect(bob.socket.received).toContainEqual({ t: "version", version: 1 });
+    expect(bob.socket.received).toContainEqual({
+      t: "state",
+      game: updated2,
+      pen: alice.clientId,
+    });
+  });
+
+  it("persists a departure so presence does not resurrect it after recreation", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    const alice = await first.join("Alice");
+    const bob = await first.join("Bob");
+    await first.server.disconnect(bob.socket);
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const carol = await restarted.join("Carol");
+    expect(carol.socket.received).toContainEqual({
+      t: "presence",
+      clients: [
+        { clientId: alice.clientId, nickname: "Alice" },
+        { clientId: carol.clientId, nickname: "Carol" },
+      ],
+    });
+  });
+});
+
+describe("restart persistence failures (#35 review)", () => {
+  it("does not overwrite persisted state when loading it fails once", async () => {
+    let stored: RoomPersistedState | undefined = {
+      version: 7,
+      pen: { holder: null, expiresAt: 0 },
+      presence: [],
+      seats: [],
+      nextClient: 4,
+    };
+    let failNextGet = true;
+    const flaky: RoomStateStore = {
+      get: () => {
+        if (failNextGet) {
+          failNextGet = false;
+          return Promise.reject(new Error("transient storage failure"));
+        }
+        return Promise.resolve(stored);
+      },
+      set: (next) => {
+        stored = next;
+        return Promise.resolve();
+      },
+    };
+    const { server, join } = harness(
+      game,
+      Date.now,
+      memoryStore(game),
+      undefined,
+      flaky,
+    );
+
+    await expect(server.start()).rejects.toThrow("transient storage failure");
+    // The good blob was not overwritten with Version 0 defaults.
+    expect(stored?.version).toBe(7);
+
+    // The next attempt retries the load and sees the real state.
+    await server.start();
+    const alice = await join("Alice");
+    expect(alice.clientId).toBe("phone-4");
+    expect(alice.socket.received).toContainEqual({ t: "version", version: 7 });
+  });
+
+  it("refuses a rebind while another live socket is not yet identified", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    const alice = await first.join("Alice");
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    // A hibernation-restored socket that has sent nothing since the wake:
+    // live, but the in-memory map cannot say whose it is yet.
+    const silent = socket();
+    restarted.sockets.push(silent);
+    const back = socket();
+    restarted.sockets.push(back);
+    restarted.server.connect(back);
+    const hello = JSON.stringify({
+      t: "hello",
+      protocol: ROOM_PROTOCOL_VERSION,
+      nickname: "Alice",
+      clientId: alice.clientId,
+    });
+    await restarted.server.receive(back, hello);
+    expect(back.received).not.toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+
+    // Once the silent socket identifies itself, the same presentation is
+    // honoured and the fresh registration it made earlier is cleaned up.
+    await restarted.server.receive(
+      silent,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Bob",
+      }),
+    );
+    await restarted.server.receive(back, hello);
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(back.received).toContainEqual({
+      t: "presence",
+      clients: [
+        { clientId: alice.clientId, nickname: "Alice" },
+        { clientId: "phone-3", nickname: "Bob" },
+      ],
+    });
   });
 });
 
@@ -330,7 +641,7 @@ describe("Presence and Nickname", () => {
     const first = await join("Alice");
     const second = await join("Bob");
 
-    server.disconnect(second.socket);
+    await server.disconnect(second.socket);
 
     expect(first.socket.received).toContainEqual({
       t: "presence",
@@ -948,7 +1259,7 @@ describe("Seat selection (#21)", () => {
     const first = await join("Alice", "1");
     const second = await join("Bob", "2");
 
-    server.disconnect(first.socket);
+    await server.disconnect(first.socket);
 
     expect(second.socket.received).toContainEqual({ t: "seats", seats: [{ clientId: second.clientId, seat: "2" }] });
   });

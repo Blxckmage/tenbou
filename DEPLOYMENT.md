@@ -58,7 +58,7 @@ bun run deploy:worker # Worker + assets; prints the workers.dev URL
 
 Redeploys repeat these commands. Front- and backend ship
 together, so the protocol version (`ROOM_PROTOCOL_VERSION` in
-`shared/room.ts`, currently 3) always matches on both sides.
+`shared/room.ts`, currently 4) always matches on both sides.
 
 ## 3. Verify
 
