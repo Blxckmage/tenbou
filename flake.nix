@@ -1,8 +1,8 @@
 {
-  description = "Tenbou - Riichi Mahjong game";
+  description = "Bun + Playwright dev shell";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -11,23 +11,25 @@
       self,
       nixpkgs,
       flake-utils,
+      ...
     }:
-    flake-utils.lib.eachDefaultSystem (system:
+    flake-utils.lib.eachDefaultSystem (
+      system:
       let
-        pkgs = nixpkgs.legacyPackages.${system};
+        pkgs = import nixpkgs { inherit system; };
+        browsers =
+          (builtins.fromJSON (builtins.readFile "${pkgs.playwright-driver}/browsers.json")).browsers;
+        chromium-rev = (builtins.head (builtins.filter (x: x.name == "chromium") browsers)).revision;
       in
       {
         devShells.default = pkgs.mkShell {
-          buildInputs = with pkgs; [
+          packages = with pkgs; [
             bun
-            chromium
-            firefox
+            playwright-driver.browsers
           ];
 
           shellHook = ''
-            export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
-            export CHROMIUM_EXECUTABLE=${pkgs.chromium}/bin/chromium
-            export FIREFOX_EXECUTABLE=${pkgs.firefox}/bin/firefox
+            export PLAYWRIGHT_LAUNCH_OPTIONS_EXECUTABLE_PATH="${pkgs.playwright-driver.browsers}/chromium-${chromium-rev}/chrome-linux64/chrome";
           '';
         };
       }
