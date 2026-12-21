@@ -106,9 +106,10 @@ test.describe('Seat Lobby E2E Tests', () => {
     await page.goto('/');
     await gotoRoom(page);
 
-    // common.back has no en translation yet, so the key renders verbatim;
-    // /back/i matches both the raw key and a future "Back" translation.
-    await page.getByRole('button', { name: /back/i }).click();
+    const backButton = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(backButton).toBeVisible();
+    await expect(backButton).not.toContainText('common.back');
+    await backButton.click();
 
     await expect(page.locator('text=New Game').first()).toBeVisible({ timeout: 5000 });
     expect(page.url()).not.toContain(ROOM_CODE);
