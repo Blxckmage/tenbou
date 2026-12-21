@@ -440,8 +440,13 @@ export async function handleRoomMessage(
       );
       const seatInGame = Number(message.seat) - 1 < game.scores.length;
       if (isOccupied || !seatInGame) {
+        // The Room lives (a Game was loaded above), so resync it before the
+        // error: otherwise a fresh Client keeps only seats + seat-taken, its
+        // snapshot stays empty, and a full room renders as "does not exist"
+        // (#47). State first lets the Client keep the Game and the status.
         return [
           ...seatsDelivery(ctx.seats),
+          ...stateWithVersion(client, game, ctx.penState.holder, ctx.version.value),
           { target: client, message: { t: "error", code: "seat-taken" } },
         ];
       }

@@ -45,11 +45,18 @@ export class MockRoomServer {
   private mySeat: string | null = null;
   private myNickname = 'Tester';
   private penHolder: string | null = null;
+  private scores: number[] = [...GAME.scores];
   private readonly clientId = 'phone-1';
 
   // When true, the next seat proposal is refused as seat-taken, as if
   // another Client claimed the Seat in the gap between render and hello.
   rejectNextSeatClaim = false;
+
+  // Distinct per-Seat scores so a test can tell Seats apart on the Compass.
+  withScores(scores: number[]): MockRoomServer {
+    this.scores = [...scores];
+    return this;
+  }
 
   withOccupiedSeats(...seats: string[]): MockRoomServer {
     this.others = seats.map((seat, i) => ({
@@ -121,7 +128,7 @@ export class MockRoomServer {
 
   private sendState(ws: WebSocketRoute): void {
     this.send(ws, { t: 'version', version: 0 });
-    this.send(ws, { t: 'state', game: GAME, pen: this.penHolder });
+    this.send(ws, { t: 'state', game: { ...GAME, scores: this.scores }, pen: this.penHolder });
   }
 
   private send(ws: WebSocketRoute, message: unknown): void {

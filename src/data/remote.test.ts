@@ -884,11 +884,46 @@ describe("Seats at the repository seam", () => {
     await Effect.runPromise(first.getGame("ABCDEF"));
 
     const second = connect("ABCDEF", "1");
-    await Effect.runPromise(second.getGame("ABCDEF"));
+    // The Room lives, so the rejected Client still resyncs its Game (#47);
+    // only the seat-taken status marks the refused proposal.
+    expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     await vi.waitFor(() =>
       expect(second.getStatus()).toEqual({ t: "seat-taken" }),
     );
+  });
+
+  it("resyncs a returning device whose seat is still ghost-held by its dropped socket (#47)", async () => {
+    createRoom("ABCDEF");
+    const seated: RoomRepository[] = [];
+    for (const seat of ["1", "2", "3", "4"] as const) {
+      const client = connect("ABCDEF", seat);
+      expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
+      seated.push(client);
+    }
+    const returning = seated[3];
+    const ghostId = returning.getPen().clientId;
+    expect(ghostId).not.toBe(null);
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await Effect.runPromise(seated[0].setGame("ABCDEF", updated));
+    await vi.waitFor(async () =>
+      expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(updated)),
+    );
+
+    // Reload/reopen while the old socket is still open (the ghost): a fresh
+    // repository for the same device storage re-proposes seat "4". The
+    // rebind is refused while the ghost socket lives, so the seat is taken —
+    // but the living Room must still resync the current Game.
+    const reloaded = connect("ABCDEF", "4");
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+    await vi.waitFor(() =>
+      expect(reloaded.getStatus()).toEqual({ t: "seat-taken" }),
+    );
+    expect(reloaded.getSeats()).toHaveLength(4);
+    expect(reloaded.getSeats()).toContainEqual({ clientId: ghostId, seat: "4" });
+    // Never the terminal none that Compass renders as "does not exist".
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
   });
 
   it("does not seat a Client that proposes no Seat", async () => {

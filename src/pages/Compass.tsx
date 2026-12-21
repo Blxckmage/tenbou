@@ -21,6 +21,7 @@ import { NewCompassDialog } from "../components/home/NewCompassDialog";
 import BlocksShuffleThree from "../components/loading/react-svg-spinners/BlocksShuffleThree";
 import useLocalStorage from "../hooks/useLocalStorage";
 import { getWindNameTranslated, nextWind } from "../lib/hand";
+import { seatCountForScores, seatIndexAtDisplayPosition } from "../lib/seat";
 import { type CompassState } from "../lib/states";
 import { useDb } from "../providers/DbProvider";
 
@@ -247,21 +248,16 @@ function CompassWithGame({
   };
 
 
-  // Map seat indices so the player always sees their seat at the bottom (ix=0).
-  // If playerSeat is provided (in a Room), rotate the board accordingly.
-  // playerSeat is a Wind ("1"=East, "2"=South, "3"=West, "4"=North).
-  // The display layout is: bottom=0, right=1, top=2, left=3.
-  // So if player is South ("2"), we rotate 1 index: display index = (game index - 1) % 4
-  const getDisplayIndex = (gameIndex: number): number => {
-    if (!playerSeat) {
-      // No player seat, use game's bottomWind for rotation
-      return gameIndex;
-    }
-    // playerSeat is "1"–"4", convert to 0–3
-    const playerSeatIndex = Number(playerSeat) - 1;
-    // Rotation: shift all indices so playerSeatIndex becomes 0
-    return (gameIndex - playerSeatIndex + 4) % 4;
-  };
+  // Each viewer sees their own Seat at display position 0 (bottom in the
+  // four-way layout, first in the stacked layout), then clockwise. Compute
+  // the game Seat index once per display position so the displayed score
+  // and the score/winner/riichi handlers for that slot share one index.
+  // Without a playerSeat (local Compass) this is the identity mapping.
+  const seatCount = seatCountForScores(scores.length);
+  const bottomSeatIndex = seatIndexAtDisplayPosition(0, playerSeat, seatCount);
+  const rightSeatIndex = seatIndexAtDisplayPosition(1, playerSeat, seatCount);
+  const topSeatIndex = seatIndexAtDisplayPosition(2, playerSeat, seatCount);
+  const leftSeatIndex = seatIndexAtDisplayPosition(3, playerSeat, seatCount);
   return useFourWayCompass !== "false" ? (
     <div className="relative h-screen w-screen">
       {shareBadge}
@@ -270,12 +266,12 @@ function CompassWithGame({
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
         <div className="h-fit w-[min(70vh,70vw)]">
           <ScoreDisplayInCompass
-            ix={getDisplayIndex(0)}
+            ix={bottomSeatIndex}
             oldScores={oldScores}
             game={game}
-            onScoreClick={() => setScoreUpdater(getDisplayIndex(0))}
-            onTileClick={() => setWinner(getDisplayIndex(0))}
-            onRiichiClick={() => void toggleRiichiStick(getDisplayIndex(0))}
+            onScoreClick={() => setScoreUpdater(bottomSeatIndex)}
+            onTileClick={() => setWinner(bottomSeatIndex)}
+            onRiichiClick={() => void toggleRiichiStick(bottomSeatIndex)}
           />
         </div>
       </div>
@@ -283,24 +279,24 @@ function CompassWithGame({
         <div className="h-[min(70vh,70vw)] w-fit rotate-180">
           <ScoreDisplayInCompass
             vertical
-            ix={getDisplayIndex(1)}
+            ix={rightSeatIndex}
             oldScores={oldScores}
             game={game}
-            onScoreClick={() => setScoreUpdater(getDisplayIndex(1))}
-            onTileClick={() => setWinner(getDisplayIndex(1))}
-            onRiichiClick={() => void toggleRiichiStick(getDisplayIndex(1))}
+            onScoreClick={() => setScoreUpdater(rightSeatIndex)}
+            onTileClick={() => setWinner(rightSeatIndex)}
+            onRiichiClick={() => void toggleRiichiStick(rightSeatIndex)}
           />
         </div>
       </div>
       <div className="absolute top-0 left-1/2 -translate-x-1/2">
         <div className="h-fit w-[min(70vh,70vw)] rotate-180">
           <ScoreDisplayInCompass
-            ix={getDisplayIndex(2)}
+            ix={topSeatIndex}
             oldScores={oldScores}
             game={game}
-            onScoreClick={() => setScoreUpdater(getDisplayIndex(2))}
-            onTileClick={() => setWinner(getDisplayIndex(2))}
-            onRiichiClick={() => void toggleRiichiStick(getDisplayIndex(2))}
+            onScoreClick={() => setScoreUpdater(topSeatIndex)}
+            onTileClick={() => setWinner(topSeatIndex)}
+            onRiichiClick={() => void toggleRiichiStick(topSeatIndex)}
           />
         </div>
       </div>
@@ -309,12 +305,12 @@ function CompassWithGame({
           <div className="h-[min(70vh,70vw)] w-fit">
             <ScoreDisplayInCompass
               vertical
-              ix={getDisplayIndex(3)}
+              ix={leftSeatIndex}
               oldScores={oldScores}
               game={game}
-              onScoreClick={() => setScoreUpdater(getDisplayIndex(3))}
-              onTileClick={() => setWinner(getDisplayIndex(3))}
-              onRiichiClick={() => void toggleRiichiStick(getDisplayIndex(3))}
+              onScoreClick={() => setScoreUpdater(leftSeatIndex)}
+              onTileClick={() => setWinner(leftSeatIndex)}
+              onRiichiClick={() => void toggleRiichiStick(leftSeatIndex)}
             />
           </div>
         </div>
@@ -512,47 +508,47 @@ function CompassWithGame({
           </div>
           <div className="h-fit w-[min(70vh,70vw)]">
             <ScoreDisplayInCompass
-              ix={0}
+              ix={bottomSeatIndex}
               oldScores={oldScores}
               game={game}
-              onScoreClick={() => setScoreUpdater(0)}
-              onTileClick={() => setWinner(0)}
-              onRiichiClick={() => void toggleRiichiStick(0)}
-              playerLabel="P1"
+              onScoreClick={() => setScoreUpdater(bottomSeatIndex)}
+              onTileClick={() => setWinner(bottomSeatIndex)}
+              onRiichiClick={() => void toggleRiichiStick(bottomSeatIndex)}
+              playerLabel={`P${bottomSeatIndex + 1}`}
             />
           </div>
           <div className="h-fit w-[min(70vh,70vw)]">
             <ScoreDisplayInCompass
-              ix={1}
+              ix={rightSeatIndex}
               oldScores={oldScores}
               game={game}
-              onScoreClick={() => setScoreUpdater(1)}
-              onTileClick={() => setWinner(1)}
-              onRiichiClick={() => void toggleRiichiStick(1)}
-              playerLabel="P2"
+              onScoreClick={() => setScoreUpdater(rightSeatIndex)}
+              onTileClick={() => setWinner(rightSeatIndex)}
+              onRiichiClick={() => void toggleRiichiStick(rightSeatIndex)}
+              playerLabel={`P${rightSeatIndex + 1}`}
             />
           </div>
           <div className="h-fit w-[min(70vh,70vw)]">
             <ScoreDisplayInCompass
-              ix={2}
+              ix={topSeatIndex}
               oldScores={oldScores}
               game={game}
-              onScoreClick={() => setScoreUpdater(2)}
-              onTileClick={() => setWinner(2)}
-              onRiichiClick={() => void toggleRiichiStick(2)}
-              playerLabel="P3"
+              onScoreClick={() => setScoreUpdater(topSeatIndex)}
+              onTileClick={() => setWinner(topSeatIndex)}
+              onRiichiClick={() => void toggleRiichiStick(topSeatIndex)}
+              playerLabel={`P${topSeatIndex + 1}`}
             />
           </div>
           {settings.sanma == null && (
             <div className="h-fit w-[min(70vh,70vw)]">
               <ScoreDisplayInCompass
-                ix={3}
+                ix={leftSeatIndex}
                 oldScores={oldScores}
                 game={game}
-                onScoreClick={() => setScoreUpdater(3)}
-                onTileClick={() => setWinner(3)}
-                onRiichiClick={() => void toggleRiichiStick(3)}
-                playerLabel="P4"
+                onScoreClick={() => setScoreUpdater(leftSeatIndex)}
+                onTileClick={() => setWinner(leftSeatIndex)}
+                onRiichiClick={() => void toggleRiichiStick(leftSeatIndex)}
+                playerLabel={`P${leftSeatIndex + 1}`}
               />
             </div>
           )}

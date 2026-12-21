@@ -1281,6 +1281,61 @@ describe("Seat selection (#21)", () => {
       t: "seats",
       seats: [{ clientId: first.clientId, seat: "1" }],
     });
+    // A living Room also resyncs the Game (#47): a fresh Client that only
+    // gets seats + seat-taken would end with no snapshot at all.
+    expect(second.socket.received).toContainEqual({ t: "version", version: 0 });
+    expect(second.socket.received).toContainEqual({
+      t: "state",
+      game,
+      pen: null,
+    });
+  });
+
+  it("delivers version and state before seat-taken for a returning Client proposing a ghost-held seat (#47)", async () => {
+    const { server, join } = harness();
+    const first = await join("Alice", "1");
+    await server.receive(first.socket, JSON.stringify({ t: "acquire" }));
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await server.receive(
+      first.socket,
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
+    );
+
+    // The returning device's hello proposes the seat its dropped socket's
+    // ghost registration still holds.
+    const returning = await join("Alice", "1");
+
+    expect(returning.socket.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: first.clientId, seat: "1" }],
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "version",
+      version: 1,
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "state",
+      game: updated,
+      pen: first.clientId,
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "error",
+      code: "seat-taken",
+    });
+    // State must land before the error, so the Client keeps both the Game
+    // snapshot and the seat-taken status for the Lobby message.
+    const versionAt = returning.socket.received.findIndex(
+      (message) => message.t === "version",
+    );
+    const stateAt = returning.socket.received.findIndex(
+      (message) => message.t === "state",
+    );
+    const errorAt = returning.socket.received.findIndex(
+      (message) => message.t === "error" && message.code === "seat-taken",
+    );
+    expect(versionAt).toBeGreaterThanOrEqual(0);
+    expect(stateAt).toBeGreaterThan(versionAt);
+    expect(errorAt).toBeGreaterThan(stateAt);
   });
 
   it("refuses the fourth Seat in a sanma Game, which has only three Seats", async () => {
@@ -1298,6 +1353,13 @@ describe("Seat selection (#21)", () => {
       code: "seat-taken",
     });
     expect(fourth.socket.received).toContainEqual({ t: "seats", seats: [] });
+    // The phantom-seat refusal is still a living Room: resync its Game too.
+    expect(fourth.socket.received).toContainEqual({ t: "version", version: 0 });
+    expect(fourth.socket.received).toContainEqual({
+      t: "state",
+      game: sanmaGame,
+      pen: null,
+    });
 
     const third = await join("Bob", "3");
     expect(third.socket.received).toContainEqual({
