@@ -49,6 +49,24 @@ export function roomLink(code: string): string {
   return `${window.location.origin}${window.location.pathname}#/room/${code}`;
 }
 
+// The ClientId the server welcomed this device with, remembered per Room
+// Code the way the device Nickname and Seat are remembered, so a full page
+// reload can present it in hello and rebind to the same Client instead of
+// registering as a stranger (#46). Identity keys on this ClientId only;
+// the Nickname stays a label and is never used as identity.
+function clientIdStorageKey(code: string): string {
+  return `tenbou.room-client:${code}`;
+}
+
+function readStoredClientId(code: string): string | null {
+  const stored = globalThis.localStorage?.getItem(clientIdStorageKey(code));
+  return stored != null && stored.trim() !== "" ? stored.trim() : null;
+}
+
+function storeClientId(code: string, clientId: string): void {
+  globalThis.localStorage?.setItem(clientIdStorageKey(code), clientId);
+}
+
 export class RoomCreationFailed extends Data.TaggedError(
   "RoomCreationFailed",
 )<{
@@ -186,6 +204,10 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   const process = (message: ServerRoomMessage) => {
     switch (message.t) {
       case "welcome":
+        // Remember the welcomed identity for this Room: a later page load
+        // presents it in hello so the server rebinds this device to the
+        // same Client (presence, Seat, Pen) instead of adding another.
+        storeClientId(code, message.clientId);
         setPen({
           ...pen,
           clientId: message.clientId,
@@ -281,7 +303,10 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       clearTimeout(retry);
       retry = undefined;
     }
-    pendingRebindId = pen.clientId;
+    // A reconnect in this page rebinds the in-memory id; a fresh page load
+    // has none, so it presents the id this device was welcomed with before
+    // (#46). The server honours it only when no live socket holds it.
+    pendingRebindId = pen.clientId ?? readStoredClientId(code);
     const next = new WebSocket(
       `${serverUrl().replace(/^http/, "ws")}/rooms/${code}/ws`,
     );

@@ -177,21 +177,24 @@ const opened: RoomRepository[] = [];
 // A Nickname belongs to a device, so each Client in a test needs its own
 // localStorage value before its socket opens and sends hello.
 function rememberNickname(nickname: string | undefined): void {
-  let stored = nickname;
+  // One stubbed profile per persona: switching persona is switching device,
+  // so the whole store resets; within a persona every key (Nickname and any
+  // per-Room ClientId alike) survives repository recreation, like a reload.
+  const stored = new Map<string, string>();
+  if (nickname !== undefined) {
+    stored.set(NICKNAME_STORAGE_KEY, nickname);
+  }
   vi.stubGlobal(
     "localStorage",
     nickname === undefined
       ? undefined
       : {
-          getItem: (key: string) =>
-            key === NICKNAME_STORAGE_KEY ? (stored ?? null) : null,
+          getItem: (key: string) => stored.get(key) ?? null,
           setItem: (key: string, value: string) => {
-            if (key === NICKNAME_STORAGE_KEY) {
-              stored = value;
-            }
+            stored.set(key, value);
           },
-          removeItem: () => {
-            stored = undefined;
+          removeItem: (key: string) => {
+            stored.delete(key);
           },
         },
   );
@@ -294,6 +297,43 @@ describe("remote repository against an in-memory room server", () => {
 
     const reloaded = connect("ABCDEF");
     expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+  });
+
+  it("rebinds to its previous Client after a full page reload, without accumulating presence entries", async () => {
+    createRoom("ABCDEF");
+    const first = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const firstId = first.getPen().clientId;
+    expect(firstId).not.toBe(null);
+    expect(first.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(first.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
+
+    // A browser reload: the page and its repository are gone, the device
+    // storage (Nickname, and whatever identity it remembered) is not.
+    first.close();
+
+    const reloaded = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(game));
+    // The returning device is its previous Client again: same ClientId, so
+    // exactly one presence entry and its Seat, not a fresh stranger.
+    expect(reloaded.getPen().clientId).toBe(firstId);
+    expect(reloaded.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(reloaded.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
+    reloaded.close();
+
+    // Repeated reloads still converge on the one entry — never one extra
+    // copy per reload.
+    const again = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(again.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(again.getPen().clientId).toBe(firstId);
+    expect(again.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(again.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
   });
 
   it("leaves the local Compass data intact after leaving a Room", async () => {
@@ -611,6 +651,27 @@ describe("reconnecting at the repository seam", () => {
         .map((data) => JSON.parse(data) as { t: string; clientId?: string })
         .find((message) => message.t === "hello");
       expect(hello?.clientId).toBe(previousId);
+    });
+  });
+
+  it("rebinds after a socket drop so reconnect leaves a single presence entry and Seat", async () => {
+    createRoom("ABCDEF");
+    const returning = connect("ABCDEF", "2");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const previousId = returning.getPen().clientId;
+    expect(previousId).not.toBe(null);
+
+    dropConnection("ABCDEF");
+    returning.getPresence(); // forces the reconnect the way a repository call does
+
+    await vi.waitFor(() => {
+      expect(returning.getPen().clientId).toBe(previousId);
+      expect(returning.getPresence()).toEqual([
+        { clientId: previousId, nickname: "TestPlayer" },
+      ]);
+      expect(returning.getSeats()).toEqual([
+        { clientId: previousId, seat: "2" },
+      ]);
     });
   });
 

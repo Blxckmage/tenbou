@@ -458,6 +458,73 @@ describe("restart persistence (#35)", () => {
     });
   });
 
+  it("rebinds a returning ClientId after a clean disconnect, replacing its entry instead of adding one (#46)", async () => {
+    const { server, join, sockets } = harness(game, Date.now, undefined, undefined, memoryState());
+    const alice = await join("Alice", "1");
+    await server.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    // A clean leave: disconnect deletes presence, Seat and Pen, and the
+    // closed transport leaves the live-socket list (as the Worker's
+    // hibernated sockets do when a page reload drops them).
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = socket();
+    sockets.push(back);
+    const freshId = server.connect(back);
+    expect(freshId).not.toBe(alice.clientId);
+    await server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+      }),
+    );
+
+    // Rebound to the previous identity: one presence entry under it (the
+    // fresh registration is gone), its re-proposed Seat is its again, and
+    // the Pen its disconnect released stays released — never held by a
+    // stale duplicate.
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(back.received).toContainEqual({
+      t: "presence",
+      clients: [{ clientId: alice.clientId, nickname: "Alice" }],
+    });
+    expect(back.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: alice.clientId, seat: "1" }],
+    });
+    expect(back.received).toContainEqual({ t: "state", game, pen: null });
+
+    // An id this Room never issued cannot be claimed by presenting it.
+    const stranger = socket();
+    sockets.push(stranger);
+    const strangerId = server.connect(stranger);
+    await server.receive(
+      stranger,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: "phone-99",
+      }),
+    );
+    expect(stranger.received).toContainEqual({
+      t: "welcome",
+      clientId: strangerId,
+    });
+    expect(stranger.received).not.toContainEqual({
+      t: "welcome",
+      clientId: "phone-99",
+    });
+  });
+
   it("initialises a legacy Room with only a stored Game at Version 0 and persists from there", async () => {
     const store = memoryStore(updated);
     const state = memoryState();

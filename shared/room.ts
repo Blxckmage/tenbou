@@ -698,14 +698,26 @@ export class RoomServer {
   }
 
   // A returning Client presents the ClientId from its previous welcome.
-  // The rebind is honoured only for an identity the persisted state knows
-  // and that no live socket currently holds — including sockets restored
-  // by hibernation that have not sent anything since (they are live but
-  // not yet mapped, so a rebind while one exists could steal a silent
-  // Client's identity; those Clients simply rejoin as strangers, as
-  // before #35).
+  // The rebind is honoured only for an identity this Room issued and that
+  // no live socket currently holds — including sockets restored by
+  // hibernation that have not sent anything since (they are live but not
+  // yet mapped, so a rebind while one exists could steal a silent Client's
+  // identity; those Clients simply rejoin as strangers, as before #35).
+  // "Issued" is wider than present/seated/holding: a clean disconnect
+  // deletes those, yet the device may be returning from a reload rather
+  // than gone for good, and the persisted counter still proves the Room
+  // issued its ClientId (#46). The live-socket guards below are what
+  // forbid stealing an identity a connected Client is using.
+  private wasIssued(clientId: ClientId): boolean {
+    const match = /^phone-(\d+)$/.exec(clientId);
+    return (
+      match != null && Number(match[1]) >= 1 && Number(match[1]) < this.nextClient
+    );
+  }
+
   private rebindable(rebindId: ClientId, socket: RoomSocket): boolean {
     const known =
+      this.wasIssued(rebindId) ||
       this.presenceState.members.has(rebindId) ||
       this.seats.has(rebindId) ||
       this.penState.holder === rebindId;
