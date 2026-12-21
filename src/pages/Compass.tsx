@@ -28,13 +28,11 @@ export default function Compass({
   gameId,
   roomCode,
   playerSeat,
-  initialShare = false,
   onLeave,
 }: {
   gameId?: string;
   roomCode?: string;
   playerSeat?: Wind;
-  initialShare?: boolean;
   onLeave?: () => void;
 } = {}) {
   const { t } = useTranslation();
@@ -71,7 +69,6 @@ export default function Compass({
           game={game.value}
           roomCode={roomCode}
           playerSeat={playerSeat}
-          initialShare={initialShare}
           onLeave={onLeave}
         />
       ) : (
@@ -99,7 +96,6 @@ function CompassWithGame({
   game,
   roomCode,
   playerSeat,
-  initialShare,
   onLeave,
 }: {
   id: string;
@@ -107,7 +103,6 @@ function CompassWithGame({
   game: Game;
   roomCode?: string;
   playerSeat?: Wind;
-  initialShare?: boolean;
   onLeave?: () => void;
 }) {
   const { t } = useTranslation();
@@ -115,7 +110,7 @@ function CompassWithGame({
   const navigate = useNavigate();
 
   const [useFourWayCompass] = useLocalStorage("useFourWayCompass");
-  const [openShareDialog, setOpenShareDialog] = useState(initialShare);
+  const [openShareDialog, setOpenShareDialog] = useState(false);
 
   const leave = () => {
     if (onLeave) {

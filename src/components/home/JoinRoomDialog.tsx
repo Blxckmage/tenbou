@@ -28,10 +28,7 @@ export function JoinRoomDialog({ onClose }: { onClose: () => void }) {
       return;
     }
     setNickname(label);
-    void navigate(`/room/${normalized}`, {
-      replace: true,
-      state: { showSeatLobby: true }
-    });
+    void navigate(`/room/${normalized}`, { replace: true });
   };
 
   return (

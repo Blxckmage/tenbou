@@ -136,4 +136,26 @@ test.describe('Seat Lobby E2E Tests', () => {
     await expect(seatButton(page, SOUTH)).toContainText('Tester');
     await expect(page.locator('text=1 of 4 players joined')).toBeVisible();
   });
+
+  test('9: Entering the Compass from a created Room does not auto-open Share Room', async ({ page }) => {
+    mockServer.withOccupiedSeats('1', '2', '3', '4');
+    await page.route('**/rooms', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ code: ROOM_CODE }),
+      }),
+    );
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New Room', exact: true }).click();
+    await page.getByPlaceholder('e.g. Alice').fill('Tester');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+
+    // All seats occupied, so creation hands straight off to the Compass.
+    await expect(page.locator('text=25000').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('text=Share Room')).toBeHidden();
+
+    // The room-code badge still opens Share Room on demand.
+    await page.locator(`button:has-text("${ROOM_CODE}")`).first().click();
+    await expect(page.locator('text=Share Room')).toBeVisible();
+  });
 });

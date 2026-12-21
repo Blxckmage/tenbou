@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { useEffect, useMemo, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { isRoomCode, nicknameOf, type Wind } from "../../shared/room";
 import Button from "../components/Button";
@@ -44,8 +44,6 @@ function RoomView({ code }: { code: string }) {
   const totalSeats = seatCountForScores(game?.ok ? game.value.scores.length : undefined);
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const created = (location.state as { created?: boolean } | null)?.created;
 
   // Clear seat error when status changes
   useEffect(() => {
@@ -143,7 +141,6 @@ function RoomView({ code }: { code: string }) {
         gameId={`room:${code}`}
         roomCode={code}
         playerSeat={playerSeat}
-        initialShare={created}
         onLeave={() => {
           repository.close();
           const state: CompassState = { t: "load", id: "$tools" };
