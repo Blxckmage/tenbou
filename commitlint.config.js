@@ -9,9 +9,10 @@ export default {
     'scope-enum': [
       2,
       'always',
-      ['room', 'calculator', 'compass', 'storage', 'auth', 'ui'],
+      ['room', 'calculator', 'compass', 'storage', 'auth', 'ui', 'i18n', 'ci'],
     ],
     'subject-case': [2, 'never', ['upper-case', 'pascal-case', 'start-case']],
+    'issue-reference-required': [2, 'always'],
   },
   plugins: [
     {
@@ -34,7 +35,4 @@ export default {
       },
     },
   ],
-  rules: {
-    'issue-reference-required': [2, 'always'],
-  },
 };
