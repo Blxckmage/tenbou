@@ -269,6 +269,9 @@ test.describe('Live multi-client gate', () => {
       nickname: 'FourthSeat',
       seat: '4',
     });
+    // Regression: welcome must arrive on hello — an open-time welcome
+    // never reaches a real Client (live-only loss fake transports miss).
+    expect(seatFour[0]).toMatchObject({ t: 'welcome' });
     expect(seatFour).toContainEqual({ t: 'error', code: 'seat-taken' });
 
     const wrongProtocol = await exchange({
@@ -276,6 +279,7 @@ test.describe('Live multi-client gate', () => {
       protocol: 999,
       nickname: 'WrongProtocol',
     });
+    expect(wrongProtocol[0]).toMatchObject({ t: 'welcome' });
     expect(wrongProtocol).toContainEqual({ t: 'error', code: 'protocol-mismatch' });
   });
 });
