@@ -116,10 +116,14 @@ test.describe('Seat Lobby E2E Tests', () => {
   });
 
   test('7: All seats occupied leaves the Lobby for the Compass', async ({ page }) => {
-    mockServer.withOccupiedSeats('1', '2', '3', '4');
+    mockServer.withOccupiedSeats('2', '3', '4');
+    await page.addInitScript(() => {
+      localStorage.setItem('tenbou.seat', '1');
+    });
     await page.goto(`/#/room/${ROOM_CODE}`);
 
-    // Every Seat is taken, so the Room renders the Compass, not the Lobby.
+    // Every Seat is taken and this device holds East (its saved Seat), so
+    // the Room renders the Compass, not the Lobby.
     expect(page.url()).toContain(ROOM_CODE);
     await expect(page.locator('button:has-text("Free")')).toHaveCount(0);
     await expect(page.locator('text=25000').first()).toBeVisible({ timeout: 5000 });
@@ -138,7 +142,10 @@ test.describe('Seat Lobby E2E Tests', () => {
   });
 
   test('9: Entering the Compass from a created Room does not auto-open Share Room', async ({ page }) => {
-    mockServer.withOccupiedSeats('1', '2', '3', '4');
+    mockServer.withOccupiedSeats('2', '3', '4');
+    await page.addInitScript(() => {
+      localStorage.setItem('tenbou.seat', '1');
+    });
     await page.route('**/rooms', (route) =>
       route.fulfill({
         contentType: 'application/json',
@@ -150,12 +157,38 @@ test.describe('Seat Lobby E2E Tests', () => {
     await page.getByPlaceholder('e.g. Alice').fill('Tester');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
 
-    // All seats occupied, so creation hands straight off to the Compass.
+    // Every other Seat is taken and the creator's saved East is granted, so
+    // creation hands straight off to the Compass.
     await expect(page.locator('text=25000').first()).toBeVisible({ timeout: 5000 });
     await expect(page.locator('text=Share Room')).toBeHidden();
 
     // The room-code badge still opens Share Room on demand.
     await page.locator(`button:has-text("${ROOM_CODE}")`).first().click();
     await expect(page.locator('text=Share Room')).toBeVisible();
+  });
+
+  test('10: A full Room whose saved Seat is taken waits in the Lobby, not the Compass', async ({ page }) => {
+    mockServer.withOccupiedSeats('1', '2', '3', '4');
+    await page.addInitScript(() => {
+      localStorage.setItem('tenbou.seat', '1');
+    });
+    await gotoRoom(page);
+
+    // The saved Seat is held by another Client, so this device holds no
+    // Seat: it waits in the Seat Lobby even though every Seat is filled,
+    // and the seat-taken error still surfaces there.
+    await expect(page.locator('text=4 of 4 players joined')).toBeVisible();
+    for (const wind of [EAST, SOUTH, WEST, NORTH]) {
+      await expect(seatButton(page, wind)).toBeVisible();
+      await expect(seatButton(page, wind)).toBeDisabled();
+    }
+    await expect(
+      page.locator('text=That seat was just taken. Pick another.'),
+    ).toBeVisible();
+
+    // Not the Compass (no score tiles presented as its own), and never the
+    // "does not exist" dead end (#47/#48).
+    await expect(page.locator('text=25000')).toHaveCount(0);
+    await expect(page.locator('text=/does not exist/i')).toHaveCount(0);
   });
 });

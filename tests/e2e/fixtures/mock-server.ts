@@ -99,7 +99,10 @@ export class MockRoomServer {
         this.rejectNextSeatClaim || this.others.some((o) => o.seat === message.seat);
       this.rejectNextSeatClaim = false;
       if (taken) {
+        // Mirror the real server (#47): seats, then state+version, then the
+        // error — a refused Client still resyncs its Game.
         this.sendSeats(ws);
+        this.sendState(ws);
         this.send(ws, { t: 'error', code: 'seat-taken' });
         return;
       }

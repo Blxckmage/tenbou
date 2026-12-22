@@ -634,6 +634,34 @@ describe("reconnecting at the repository seam", () => {
     });
   });
 
+  it("resyncs, never not-found, when the Pen holder drops during a score update (#47)", async () => {
+    createRoom("ABCDEF");
+    const holder = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(holder.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(holder.acquirePen())).toEqual({ ok: true });
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    // Score update in flight, then the holder's socket drops before its
+    // reply lands: the write is cancelled locally, never replayed.
+    const update = Effect.runPromise(holder.setGame("ABCDEF", updated));
+    dropConnection("ABCDEF");
+    await update;
+
+    expect(holder.getStatus()).toEqual({ t: "reconnecting" });
+
+    holder.getPresence(); // reconnect the way a repository call does
+    await vi.waitFor(() =>
+      expect(holder.getStatus()).toEqual({ t: "connected" }),
+    );
+
+    // Resynced from the reconnect hello: the Game matches the Room's
+    // authoritative one (scores intact, whether or not the dropped write
+    // landed), and the Room was never reported missing.
+    const authoritative = await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"));
+    expect(await Effect.runPromise(holder.getGame("ABCDEF"))).toEqual(authoritative);
+    expect(holder.getStatus()).not.toEqual({ t: "not-found" });
+  });
+
   it("presents its previous ClientId in hello when it reconnects", async () => {
     createRoom("ABCDEF");
     const returning = connect("ABCDEF");
@@ -924,6 +952,48 @@ describe("Seats at the repository seam", () => {
     expect(reloaded.getSeats()).toContainEqual({ clientId: ghostId, seat: "4" });
     // Never the terminal none that Compass renders as "does not exist".
     expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+  });
+
+  it("keeps its stored ClientId when rebind is refused by a live ghost socket, then rebinds once the ghost goes (#46)", async () => {
+    createRoom("ABCDEF");
+    // Socket A: this device, seated, still open (the ghost).
+    const ghost = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(ghost.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const originalId = ghost.getPen().clientId;
+    expect(originalId).not.toBe(null);
+    // Key mirrors clientIdStorageKey in remote.ts.
+    const storedId = () =>
+      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF");
+    expect(storedId()).toBe(originalId);
+
+    // Same device storage, fresh repository (a reload) while A is still
+    // live: it presents the stored id, the rebind is refused, and its Seat
+    // proposal is taken — but the living Room still resyncs its Game (#47).
+    const returning = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    await vi.waitFor(() =>
+      expect(returning.getStatus()).toEqual({ t: "seat-taken" }),
+    );
+    // The stranger welcome must not overwrite the stored identity.
+    expect(returning.getPen().clientId).not.toBe(originalId);
+    expect(storedId()).toBe(originalId);
+
+    // The ghost goes away; the returning device reconnects and presents the
+    // original id again, so it rebinds to its own Client and Seat.
+    ghost.close();
+    dropConnection("ABCDEF");
+    returning.getPresence(); // forces the reconnect the way a repository call does
+
+    await vi.waitFor(() => {
+      expect(returning.getStatus()).toEqual({ t: "connected" });
+      expect(returning.getPen().clientId).toBe(originalId);
+    });
+    expect(returning.getPresence()).toEqual([
+      { clientId: originalId, nickname: "TestPlayer" },
+    ]);
+    expect(returning.getSeats()).toEqual([{ clientId: originalId, seat: "1" }]);
+    expect(storedId()).toBe(originalId);
+    returning.close();
   });
 
   it("does not seat a Client that proposes no Seat", async () => {

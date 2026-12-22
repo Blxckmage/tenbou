@@ -255,9 +255,17 @@ export function createPresenceState(): PresenceState {
   return { members: new Map() };
 }
 
+// The one phone-number parser: the N in a strictly-shaped `phone-N`
+// ClientId, or null for anything else. Sorting falls back to
+// MAX_SAFE_INTEGER for the null case; the rebind check additionally
+// requires 1 <= N < nextClient.
+function phoneNumber(clientId: ClientId): number | null {
+  const match = /^phone-(\d+)$/.exec(clientId);
+  return match ? Number(match[1]) : null;
+}
+
 function clientNumber(clientId: ClientId): number {
-  const value = Number(clientId.replace(/^phone-/, ""));
-  return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+  return phoneNumber(clientId) ?? Number.MAX_SAFE_INTEGER;
 }
 
 export function presenceList(state: PresenceState): PresenceEntry[] {
@@ -714,10 +722,8 @@ export class RoomServer {
   // issued its ClientId (#46). The live-socket guards below are what
   // forbid stealing an identity a connected Client is using.
   private wasIssued(clientId: ClientId): boolean {
-    const match = /^phone-(\d+)$/.exec(clientId);
-    return (
-      match != null && Number(match[1]) >= 1 && Number(match[1]) < this.nextClient
-    );
+    const number = phoneNumber(clientId);
+    return number != null && number >= 1 && number < this.nextClient;
   }
 
   private rebindable(rebindId: ClientId, socket: RoomSocket): boolean {
