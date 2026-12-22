@@ -14,6 +14,14 @@ export default defineConfig({
     video: 'retain-on-failure',
     headed: false,
   },
+  // The suite runs against the Vite dev server, never a manually started
+  // one: CI failed every test with ERR_CONNECTION_REFUSED without this.
+  webServer: {
+    command: 'bun run dev --port 5173 --strictPort',
+    url: 'http://localhost:5173',
+    reuseExistingServer: !process.env.CI,
+    timeout: 120_000,
+  },
   projects: [
     {
       name: 'chromium',
