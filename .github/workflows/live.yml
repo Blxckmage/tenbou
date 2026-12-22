@@ -1,11 +1,13 @@
-name: Live Gate (manual)
+name: Live Gate
 
-# Manual-only end-to-end check against the deployed Worker.
-# Not triggered by PRs/pushes on purpose: it depends on production
+# End-to-end check against the deployed Worker: weekly schedule plus
+# manual dispatch. Not triggered by PRs/pushes: it depends on production
 # being up and spends a few room creations per run (see DEPLOYMENT.md).
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * 1'
 
 jobs:
   live:
