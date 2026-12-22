@@ -248,7 +248,7 @@ function CompassWithGame({
   };
 
 
-  // Each viewer sees their own Seat at display position 0 (bottom in the
+  // Each Client sees their own Seat at display position 0 (bottom in the
   // four-way layout, first in the stacked layout), then clockwise. Compute
   // the game Seat index once per display position so the displayed score
   // and the score/winner/riichi handlers for that slot share one index.

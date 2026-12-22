@@ -15,22 +15,22 @@ export function seatCountForScores(scoreCount: number | undefined): 3 | 4 {
   return scoreCount === 3 ? 3 : 4;
 }
 
-// Maps a display position to a game Seat index for this viewer. Display
-// positions run clockwise from the viewer's own Seat: 0 is the bottom /
-// first slot, then 1, 2, 3. So position 0 is always the viewer's Seat
-// (when they have one), and `gameIndex = (position + playerSeatIndex)
-// mod seatCount`. With no viewer Seat (the local Compass) the mapping is
+// Maps a display position to a game Seat index for one Client. Display
+// positions run clockwise from that Client's own Seat: 0 is the bottom /
+// first slot, then 1, 2, 3. So position 0 is always the Client's own Seat
+// (when they have one), and `gameIndex = (position + ownSeatIndex)
+// mod seatCount`. With no own Seat (the local Compass) the mapping is
 // the identity.
 export function seatIndexAtDisplayPosition(
   displayPosition: number,
-  playerSeat: Wind | undefined,
+  ownSeat: Wind | undefined,
   seatCount: 3 | 4,
 ): number {
-  if (!playerSeat) {
+  if (!ownSeat) {
     return displayPosition;
   }
-  const playerSeatIndex = Number(playerSeat) - 1;
-  return (displayPosition + playerSeatIndex) % seatCount;
+  const ownSeatIndex = Number(ownSeat) - 1;
+  return (displayPosition + ownSeatIndex) % seatCount;
 }
 
 // The Seat is one player position in a Game, with a wind and a score
