@@ -880,10 +880,13 @@ export class RoomServer {
       this.deliver([roomExpiredError(client)]);
       return client;
     }
-    // The phone does not appear in presence until hello arrives with its
-    // required Nickname. sendWelcome only tells the Client its ID; presence
-    // updates come after hello is processed.
-    socket.send(JSON.stringify({ t: "welcome", clientId: client }));
+    // No welcome here: a frame sent in webSocketOpen never reaches the
+    // Client through the hibernation accept (measured against the live
+    // Worker with a raw WebSocket client — presence/seats/state after
+    // hello arrive, the open-time welcome does not). The Client only
+    // learns its ClientId from a welcome, so receiving one on the first
+    // hello — when the socket pair is proven in both directions — is
+    // what makes identity (stored ClientId, Seat attribution) work live.
     return client;
   }
 
@@ -916,6 +919,11 @@ export class RoomServer {
       this.seats.delete(client);
       this.clients.set(socket, parsed.clientId);
       client = parsed.clientId;
+    }
+    // Welcome on hello (see connect): the effective ClientId — rebound
+    // when the block above honoured a presentation, fresh otherwise —
+    // reaches the Client ahead of this hello's own deliveries.
+    if (parsed.t === "hello") {
       socket.send(JSON.stringify({ t: "welcome", clientId: client }));
     }
     const deliveries = await handleRoomMessage(

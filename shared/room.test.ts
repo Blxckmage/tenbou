@@ -128,6 +128,24 @@ describe("room protocol", () => {
     expect(client.received).toContainEqual({ t: "state", game, pen: null });
   });
 
+  it("welcomes on hello, not on connect (open-time welcome never arrives live)", async () => {
+    const { server } = harness();
+    const client = socket();
+
+    server.connect(client);
+    expect(client.received).toEqual([]);
+
+    await server.receive(
+      client,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Player",
+      }),
+    );
+    expect(client.received[0]).toEqual({ t: "welcome", clientId: "phone-1" });
+  });
+
   it("names an unknown Room Code instead of hanging", async () => {
     const { socket: client } = await harness(null).join();
 
