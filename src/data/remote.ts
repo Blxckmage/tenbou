@@ -49,6 +49,24 @@ export function roomLink(code: string): string {
   return `${window.location.origin}${window.location.pathname}#/room/${code}`;
 }
 
+// The ClientId the server welcomed this Client with, remembered per Room
+// Code the way the Nickname and Seat are remembered, so a full page
+// reload can present it in hello and rebind to the same Client instead of
+// registering as a stranger (#46). Identity keys on this ClientId only;
+// the Nickname stays a label and is never used as identity.
+function clientIdStorageKey(code: string): string {
+  return `tenbou.room-client:${code}`;
+}
+
+function readStoredClientId(code: string): string | null {
+  const stored = globalThis.localStorage?.getItem(clientIdStorageKey(code));
+  return stored != null && stored.trim() !== "" ? stored.trim() : null;
+}
+
+function storeClientId(code: string, clientId: string): void {
+  globalThis.localStorage?.setItem(clientIdStorageKey(code), clientId);
+}
+
 export class RoomCreationFailed extends Data.TaggedError(
   "RoomCreationFailed",
 )<{
@@ -110,6 +128,15 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   // processed before its open handler runs, and must not overwrite the
   // identity being rebound.
   let pendingRebindId: string | null = null;
+  // The stored ClientId at repository creation: the identity this Client
+  // tries to rebind to on every socket while it is unresolved. If a rebind
+  // is refused because the old socket is still live server-side (a ghost),
+  // the stranger welcome must not overwrite the stored id, and the next
+  // hello presents the target again instead of the stranger id — the ghost
+  // dying later then lets the rebind land (#46). The target clears only
+  // when identity settles: a welcome matching it, or this Client actually
+  // seated under a different id in a seats snapshot.
+  let rebindTarget: string | null = readStoredClientId(code);
   // The Version the current snapshot was sent at; every write is based on it.
   let version: number = ROOM_INITIAL_VERSION;
   let pen: PenView = {
@@ -186,6 +213,17 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
   const process = (message: ServerRoomMessage) => {
     switch (message.t) {
       case "welcome":
+        // Remember the welcomed identity for this Room: a later page load
+        // presents it in hello so the server rebinds this Client (presence,
+        // Seat, Pen) instead of registering a stranger.
+        // A stranger welcome that differs from the unresolved rebind
+        // target is not stored: the target stays the recovery path while
+        // the ghost socket lives. A welcome matching the target settles
+        // identity (storing the same value is harmless).
+        if (rebindTarget == null || message.clientId === rebindTarget) {
+          storeClientId(code, message.clientId);
+          rebindTarget = null;
+        }
         setPen({
           ...pen,
           clientId: message.clientId,
@@ -229,6 +267,20 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       // frees its Seat everywhere.
       case "seats":
         seatAssignments = message.seats;
+        // Identity settled under a different id: this Client is actually
+        // seated as the stranger the server welcomed, so the stored id
+        // follows it and the old rebind target is done. A snapshot that
+        // seats only the ghost (the target) does not promote — pen.clientId
+        // is the stranger then, and it is not in the list.
+        if (
+          rebindTarget != null &&
+          pen.clientId != null &&
+          pen.clientId !== rebindTarget &&
+          message.seats.some((seat) => seat.clientId === pen.clientId)
+        ) {
+          storeClientId(code, pen.clientId);
+          rebindTarget = null;
+        }
         notify();
         return;
       case "error":
@@ -281,7 +333,14 @@ export function remoteRepository(code: string, proposedSeat?: Wind): RoomReposit
       clearTimeout(retry);
       retry = undefined;
     }
-    pendingRebindId = pen.clientId;
+    // An unresolved rebind target is presented on every socket, ahead of
+    // any stranger id this page was welcomed with: while the ghost lives
+    // the rebind is refused, and when it dies the next hello lands it.
+    // Settled identity falls back to the in-memory id, then the stored id
+    // a fresh page load was welcomed with before (#46). The server honours
+    // a presented id only when no live socket holds it.
+    pendingRebindId =
+      rebindTarget ?? pen.clientId ?? readStoredClientId(code);
     const next = new WebSocket(
       `${serverUrl().replace(/^http/, "ws")}/rooms/${code}/ws`,
     );

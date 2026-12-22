@@ -177,21 +177,24 @@ const opened: RoomRepository[] = [];
 // A Nickname belongs to a device, so each Client in a test needs its own
 // localStorage value before its socket opens and sends hello.
 function rememberNickname(nickname: string | undefined): void {
-  let stored = nickname;
+  // One stubbed profile per persona: switching persona is switching device,
+  // so the whole store resets; within a persona every key (Nickname and any
+  // per-Room ClientId alike) survives repository recreation, like a reload.
+  const stored = new Map<string, string>();
+  if (nickname !== undefined) {
+    stored.set(NICKNAME_STORAGE_KEY, nickname);
+  }
   vi.stubGlobal(
     "localStorage",
     nickname === undefined
       ? undefined
       : {
-          getItem: (key: string) =>
-            key === NICKNAME_STORAGE_KEY ? (stored ?? null) : null,
+          getItem: (key: string) => stored.get(key) ?? null,
           setItem: (key: string, value: string) => {
-            if (key === NICKNAME_STORAGE_KEY) {
-              stored = value;
-            }
+            stored.set(key, value);
           },
-          removeItem: () => {
-            stored = undefined;
+          removeItem: (key: string) => {
+            stored.delete(key);
           },
         },
   );
@@ -294,6 +297,43 @@ describe("remote repository against an in-memory room server", () => {
 
     const reloaded = connect("ABCDEF");
     expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+  });
+
+  it("rebinds to its previous Client after a full page reload, without accumulating presence entries", async () => {
+    createRoom("ABCDEF");
+    const first = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const firstId = first.getPen().clientId;
+    expect(firstId).not.toBe(null);
+    expect(first.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(first.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
+
+    // A browser reload: the page and its repository are gone, the device
+    // storage (Nickname, and whatever identity it remembered) is not.
+    first.close();
+
+    const reloaded = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(game));
+    // The returning device is its previous Client again: same ClientId, so
+    // exactly one presence entry and its Seat, not a fresh stranger.
+    expect(reloaded.getPen().clientId).toBe(firstId);
+    expect(reloaded.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(reloaded.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
+    reloaded.close();
+
+    // Repeated reloads still converge on the one entry — never one extra
+    // copy per reload.
+    const again = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(again.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(again.getPen().clientId).toBe(firstId);
+    expect(again.getPresence()).toEqual([
+      { clientId: firstId, nickname: "TestPlayer" },
+    ]);
+    expect(again.getSeats()).toEqual([{ clientId: firstId, seat: "1" }]);
   });
 
   it("leaves the local Compass data intact after leaving a Room", async () => {
@@ -594,6 +634,34 @@ describe("reconnecting at the repository seam", () => {
     });
   });
 
+  it("resyncs, never not-found, when the Pen holder drops during a score update (#47)", async () => {
+    createRoom("ABCDEF");
+    const holder = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(holder.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(await Effect.runPromise(holder.acquirePen())).toEqual({ ok: true });
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    // Score update in flight, then the holder's socket drops before its
+    // reply lands: the write is cancelled locally, never replayed.
+    const update = Effect.runPromise(holder.setGame("ABCDEF", updated));
+    dropConnection("ABCDEF");
+    await update;
+
+    expect(holder.getStatus()).toEqual({ t: "reconnecting" });
+
+    holder.getPresence(); // reconnect the way a repository call does
+    await vi.waitFor(() =>
+      expect(holder.getStatus()).toEqual({ t: "connected" }),
+    );
+
+    // Resynced from the reconnect hello: the Game matches the Room's
+    // authoritative one (scores intact, whether or not the dropped write
+    // landed), and the Room was never reported missing.
+    const authoritative = await Effect.runPromise(connect("ABCDEF").getGame("ABCDEF"));
+    expect(await Effect.runPromise(holder.getGame("ABCDEF"))).toEqual(authoritative);
+    expect(holder.getStatus()).not.toEqual({ t: "not-found" });
+  });
+
   it("presents its previous ClientId in hello when it reconnects", async () => {
     createRoom("ABCDEF");
     const returning = connect("ABCDEF");
@@ -611,6 +679,27 @@ describe("reconnecting at the repository seam", () => {
         .map((data) => JSON.parse(data) as { t: string; clientId?: string })
         .find((message) => message.t === "hello");
       expect(hello?.clientId).toBe(previousId);
+    });
+  });
+
+  it("rebinds after a socket drop so reconnect leaves a single presence entry and Seat", async () => {
+    createRoom("ABCDEF");
+    const returning = connect("ABCDEF", "2");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const previousId = returning.getPen().clientId;
+    expect(previousId).not.toBe(null);
+
+    dropConnection("ABCDEF");
+    returning.getPresence(); // forces the reconnect the way a repository call does
+
+    await vi.waitFor(() => {
+      expect(returning.getPen().clientId).toBe(previousId);
+      expect(returning.getPresence()).toEqual([
+        { clientId: previousId, nickname: "TestPlayer" },
+      ]);
+      expect(returning.getSeats()).toEqual([
+        { clientId: previousId, seat: "2" },
+      ]);
     });
   });
 
@@ -823,11 +912,88 @@ describe("Seats at the repository seam", () => {
     await Effect.runPromise(first.getGame("ABCDEF"));
 
     const second = connect("ABCDEF", "1");
-    await Effect.runPromise(second.getGame("ABCDEF"));
+    // The Room lives, so the rejected Client still resyncs its Game (#47);
+    // only the seat-taken status marks the refused proposal.
+    expect(await Effect.runPromise(second.getGame("ABCDEF"))).toEqual(Option.some(game));
 
     await vi.waitFor(() =>
       expect(second.getStatus()).toEqual({ t: "seat-taken" }),
     );
+  });
+
+  it("resyncs a returning device whose seat is still ghost-held by its dropped socket (#47)", async () => {
+    createRoom("ABCDEF");
+    const seated: RoomRepository[] = [];
+    for (const seat of ["1", "2", "3", "4"] as const) {
+      const client = connect("ABCDEF", seat);
+      expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
+      seated.push(client);
+    }
+    const returning = seated[3];
+    const ghostId = returning.getPen().clientId;
+    expect(ghostId).not.toBe(null);
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await Effect.runPromise(seated[0].setGame("ABCDEF", updated));
+    await vi.waitFor(async () =>
+      expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(updated)),
+    );
+
+    // Reload/reopen while the old socket is still open (the ghost): a fresh
+    // repository for the same device storage re-proposes seat "4". The
+    // rebind is refused while the ghost socket lives, so the seat is taken —
+    // but the living Room must still resync the current Game.
+    const reloaded = connect("ABCDEF", "4");
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+    await vi.waitFor(() =>
+      expect(reloaded.getStatus()).toEqual({ t: "seat-taken" }),
+    );
+    expect(reloaded.getSeats()).toHaveLength(4);
+    expect(reloaded.getSeats()).toContainEqual({ clientId: ghostId, seat: "4" });
+    // Never the terminal none that Compass renders as "does not exist".
+    expect(await Effect.runPromise(reloaded.getGame("ABCDEF"))).toEqual(Option.some(updated));
+  });
+
+  it("keeps its stored ClientId when rebind is refused by a live ghost socket, then rebinds once the ghost goes (#46)", async () => {
+    createRoom("ABCDEF");
+    // Socket A: this device, seated, still open (the ghost).
+    const ghost = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(ghost.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const originalId = ghost.getPen().clientId;
+    expect(originalId).not.toBe(null);
+    // Key mirrors clientIdStorageKey in remote.ts.
+    const storedId = () =>
+      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF");
+    expect(storedId()).toBe(originalId);
+
+    // Same device storage, fresh repository (a reload) while A is still
+    // live: it presents the stored id, the rebind is refused, and its Seat
+    // proposal is taken — but the living Room still resyncs its Game (#47).
+    const returning = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    await vi.waitFor(() =>
+      expect(returning.getStatus()).toEqual({ t: "seat-taken" }),
+    );
+    // The stranger welcome must not overwrite the stored identity.
+    expect(returning.getPen().clientId).not.toBe(originalId);
+    expect(storedId()).toBe(originalId);
+
+    // The ghost goes away; the returning device reconnects and presents the
+    // original id again, so it rebinds to its own Client and Seat.
+    ghost.close();
+    dropConnection("ABCDEF");
+    returning.getPresence(); // forces the reconnect the way a repository call does
+
+    await vi.waitFor(() => {
+      expect(returning.getStatus()).toEqual({ t: "connected" });
+      expect(returning.getPen().clientId).toBe(originalId);
+    });
+    expect(returning.getPresence()).toEqual([
+      { clientId: originalId, nickname: "TestPlayer" },
+    ]);
+    expect(returning.getSeats()).toEqual([{ clientId: originalId, seat: "1" }]);
+    expect(storedId()).toBe(originalId);
+    returning.close();
   });
 
   it("does not seat a Client that proposes no Seat", async () => {

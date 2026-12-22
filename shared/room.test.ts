@@ -458,6 +458,73 @@ describe("restart persistence (#35)", () => {
     });
   });
 
+  it("rebinds a returning ClientId after a clean disconnect, replacing its entry instead of adding one (#46)", async () => {
+    const { server, join, sockets } = harness(game, Date.now, undefined, undefined, memoryState());
+    const alice = await join("Alice", "1");
+    await server.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    // A clean leave: disconnect deletes presence, Seat and Pen, and the
+    // closed transport leaves the live-socket list (as the Worker's
+    // hibernated sockets do when a page reload drops them).
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = socket();
+    sockets.push(back);
+    const freshId = server.connect(back);
+    expect(freshId).not.toBe(alice.clientId);
+    await server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+      }),
+    );
+
+    // Rebound to the previous identity: one presence entry under it (the
+    // fresh registration is gone), its re-proposed Seat is its again, and
+    // the Pen its disconnect released stays released — never held by a
+    // stale duplicate.
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(back.received).toContainEqual({
+      t: "presence",
+      clients: [{ clientId: alice.clientId, nickname: "Alice" }],
+    });
+    expect(back.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: alice.clientId, seat: "1" }],
+    });
+    expect(back.received).toContainEqual({ t: "state", game, pen: null });
+
+    // An id this Room never issued cannot be claimed by presenting it.
+    const stranger = socket();
+    sockets.push(stranger);
+    const strangerId = server.connect(stranger);
+    await server.receive(
+      stranger,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: "phone-99",
+      }),
+    );
+    expect(stranger.received).toContainEqual({
+      t: "welcome",
+      clientId: strangerId,
+    });
+    expect(stranger.received).not.toContainEqual({
+      t: "welcome",
+      clientId: "phone-99",
+    });
+  });
+
   it("initialises a legacy Room with only a stored Game at Version 0 and persists from there", async () => {
     const store = memoryStore(updated);
     const state = memoryState();
@@ -1214,6 +1281,61 @@ describe("Seat selection (#21)", () => {
       t: "seats",
       seats: [{ clientId: first.clientId, seat: "1" }],
     });
+    // A living Room also resyncs the Game (#47): a fresh Client that only
+    // gets seats + seat-taken would end with no snapshot at all.
+    expect(second.socket.received).toContainEqual({ t: "version", version: 0 });
+    expect(second.socket.received).toContainEqual({
+      t: "state",
+      game,
+      pen: null,
+    });
+  });
+
+  it("delivers version and state before seat-taken for a returning Client proposing a ghost-held seat (#47)", async () => {
+    const { server, join } = harness();
+    const first = await join("Alice", "1");
+    await server.receive(first.socket, JSON.stringify({ t: "acquire" }));
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await server.receive(
+      first.socket,
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
+    );
+
+    // The returning device's hello proposes the seat its dropped socket's
+    // ghost registration still holds.
+    const returning = await join("Alice", "1");
+
+    expect(returning.socket.received).toContainEqual({
+      t: "seats",
+      seats: [{ clientId: first.clientId, seat: "1" }],
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "version",
+      version: 1,
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "state",
+      game: updated,
+      pen: first.clientId,
+    });
+    expect(returning.socket.received).toContainEqual({
+      t: "error",
+      code: "seat-taken",
+    });
+    // State must land before the error, so the Client keeps both the Game
+    // snapshot and the seat-taken status for the Lobby message.
+    const versionAt = returning.socket.received.findIndex(
+      (message) => message.t === "version",
+    );
+    const stateAt = returning.socket.received.findIndex(
+      (message) => message.t === "state",
+    );
+    const errorAt = returning.socket.received.findIndex(
+      (message) => message.t === "error" && message.code === "seat-taken",
+    );
+    expect(versionAt).toBeGreaterThanOrEqual(0);
+    expect(stateAt).toBeGreaterThan(versionAt);
+    expect(errorAt).toBeGreaterThan(stateAt);
   });
 
   it("refuses the fourth Seat in a sanma Game, which has only three Seats", async () => {
@@ -1231,6 +1353,13 @@ describe("Seat selection (#21)", () => {
       code: "seat-taken",
     });
     expect(fourth.socket.received).toContainEqual({ t: "seats", seats: [] });
+    // The phantom-seat refusal is still a living Room: resync its Game too.
+    expect(fourth.socket.received).toContainEqual({ t: "version", version: 0 });
+    expect(fourth.socket.received).toContainEqual({
+      t: "state",
+      game: sanmaGame,
+      pen: null,
+    });
 
     const third = await join("Bob", "3");
     expect(third.socket.received).toContainEqual({

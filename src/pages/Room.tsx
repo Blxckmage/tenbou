@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { useEffect, useMemo, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { isRoomCode, nicknameOf, type Wind } from "../../shared/room";
 import Button from "../components/Button";
@@ -44,8 +44,6 @@ function RoomView({ code }: { code: string }) {
   const totalSeats = seatCountForScores(game?.ok ? game.value.scores.length : undefined);
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const created = (location.state as { created?: boolean } | null)?.created;
 
   // Clear seat error when status changes
   useEffect(() => {
@@ -83,20 +81,25 @@ function RoomView({ code }: { code: string }) {
       <NicknamePrompt onSubmit={(nickname) => repository.setNickname(nickname)} />
     );
   }
+  // Find the current client's seat assignment (for Compass playerSeat prop)
+  const playerSeat = seatAssignments.find(
+    (assignment) => assignment.clientId === pen.clientId
+  )?.seat;
+
   // Show SeatLobby if any seats are empty; show Compass once every Seat in
-  // this Game (three for sanma, four for yonma) is occupied.
-  const showSeatLobby = seatAssignments.length < totalSeats;
+  // this Game (three for sanma, four for yonma) is occupied AND this Client
+  // holds one of them. A seat-less Client in a full Room waits in the Lobby
+  // instead: mounting the Compass with playerSeat undefined would render
+  // East at the bottom as if it were theirs, and taps could target East
+  // instead of their own Seat (#48).
+  const showSeatLobby =
+    playerSeat === undefined || seatAssignments.length < totalSeats;
 
   // Derive isPenHolder: check if current client holds the Pen
   const isPenHolder = pen.clientId != null && pen.holder === pen.clientId && pen.holder != null;
 
   // Load device nickname from localStorage; default to empty string
   const deviceNickname = readDeviceNickname() ?? "";
-
-  // Find the current client's seat assignment (for Compass playerSeat prop)
-  const playerSeat = seatAssignments.find(
-    (assignment) => assignment.clientId === pen.clientId
-  )?.seat;
 
   if (showSeatLobby) {
     const occupiedSeats = seatAssignments.map((assignment) => ({
@@ -143,7 +146,6 @@ function RoomView({ code }: { code: string }) {
         gameId={`room:${code}`}
         roomCode={code}
         playerSeat={playerSeat}
-        initialShare={created}
         onLeave={() => {
           repository.close();
           const state: CompassState = { t: "load", id: "$tools" };
