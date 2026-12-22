@@ -18,16 +18,6 @@
     // Warn until those components are refactored to derive during render.
     "react/set-state-in-effect": "warn"
   },
-  "overrides": [
-    {
-      // commitlint.config.js declares `rules` twice (the later object wins);
-      // #34 leaves commitlint unchanged, so don't fail lint on it. Merging
-      // the keys is a separate fix: it would activate the dead type/scope
-      // enums, which have no scope valid for toolchain commits.
-      "files": ["commitlint.config.js"],
-      "rules": { "eslint/no-dupe-keys": "off" }
-    }
-  ],
   "ignorePatterns": ["dist", "dev-dist", ".wrangler", "playwright-report", "test-results"],
   "env": {
     "builtin": true

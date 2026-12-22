@@ -72,7 +72,6 @@ export class MockRoomServer {
   }
 
   private handle(ws: WebSocketRoute): void {
-    this.send(ws, { t: 'welcome', clientId: this.clientId });
     ws.onMessage((raw) => {
       const message = JSON.parse(raw.toString()) as { t: string; seat?: string; nickname?: string };
       if (message.t === 'hello') {
@@ -91,6 +90,9 @@ export class MockRoomServer {
   }
 
   private onHello(ws: WebSocketRoute, message: { seat?: string; nickname?: string }): void {
+    // Mirror the real server: welcome rides the first hello, not socket
+    // open (an open-time welcome never reaches a real Client).
+    this.send(ws, { t: 'welcome', clientId: this.clientId });
     if (message.nickname) {
       this.myNickname = message.nickname;
     }
