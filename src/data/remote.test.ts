@@ -675,6 +675,9 @@ describe("reconnecting at the repository seam", () => {
     expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
     const previousId = returning.getPen().clientId;
     expect(previousId).not.toBe(null);
+    const stored = JSON.parse(
+      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF") ?? "null",
+    ) as { clientId: string; token: string };
 
     dropConnection("ABCDEF");
     // getPresence forces the reconnect the way a repository call does.
@@ -683,10 +686,25 @@ describe("reconnecting at the repository seam", () => {
     await vi.waitFor(() => {
       const reopened = connections.at(-1)!;
       const hello = reopened.sent
-        .map((data) => JSON.parse(data) as { t: string; clientId?: string })
+        .map(
+          (data) =>
+            JSON.parse(data) as { t: string; clientId?: string; token?: string },
+        )
         .find((message) => message.t === "hello");
       expect(hello?.clientId).toBe(previousId);
+      expect(hello?.token).toBe(stored.token);
     });
+  });
+
+  it("stores the welcomed ClientId and token together", async () => {
+    createRoom("ABCDEF");
+    const client = connect("ABCDEF");
+    expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const stored = JSON.parse(
+      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF") ?? "null",
+    ) as { clientId: string; token: string };
+    expect(stored.clientId).toBe(client.getPen().clientId);
+    expect(stored.token).toMatch(/^[0-9a-f]{32}$/);
   });
 
   it("rebinds after a socket drop so reconnect leaves a single presence entry and Seat", async () => {
@@ -859,7 +877,13 @@ describe("joining a Room without a device Nickname (#35)", () => {
   it("reports a protocol mismatch distinctly so the Room page can ask for a reload", async () => {
     const rejecting = {
       connect: (socket: RoomSocket) => {
-        socket.send(JSON.stringify({ t: "welcome", clientId: "phone-1" }));
+        socket.send(
+          JSON.stringify({
+            t: "welcome",
+            clientId: "phone-1",
+            token: "00".repeat(16),
+          }),
+        );
         return "phone-1";
       },
       receive: async (socket: RoomSocket) => {
@@ -969,9 +993,12 @@ describe("Seats at the repository seam", () => {
     const originalId = ghost.getPen().clientId;
     expect(originalId).not.toBe(null);
     // Key mirrors clientIdStorageKey in remote.ts.
-    const storedId = () =>
-      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF");
-    expect(storedId()).toBe(originalId);
+    const storedPair = () =>
+      JSON.parse(
+        globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF") ?? "null",
+      ) as { clientId: string; token: string };
+    const originalPair = storedPair();
+    expect(originalPair.clientId).toBe(originalId);
 
     // Same device storage, fresh repository (a reload) while A is still
     // live: it presents the stored id, the rebind is refused, and its Seat
@@ -981,9 +1008,10 @@ describe("Seats at the repository seam", () => {
     await vi.waitFor(() =>
       expect(returning.getStatus()).toEqual({ t: "seat-taken" }),
     );
-    // The stranger welcome must not overwrite the stored identity.
+    // The stranger welcome must not overwrite the stored identity, and
+    // must not mix the original ClientId with the stranger's token.
     expect(returning.getPen().clientId).not.toBe(originalId);
-    expect(storedId()).toBe(originalId);
+    expect(storedPair()).toEqual(originalPair);
 
     // The ghost goes away; the returning device reconnects and presents the
     // original id again, so it rebinds to its own Client and Seat.
@@ -999,8 +1027,36 @@ describe("Seats at the repository seam", () => {
       { clientId: originalId, nickname: "TestPlayer" },
     ]);
     expect(returning.getSeats()).toEqual([{ clientId: originalId, seat: "1" }]);
-    expect(storedId()).toBe(originalId);
+    expect(storedPair()).toEqual(originalPair);
     returning.close();
+  });
+
+  it("refuses a legacy stored ClientId once, then stores the newly welcomed pair", async () => {
+    createRoom("ABCDEF");
+    const first = connect("ABCDEF");
+    expect(await Effect.runPromise(first.getGame("ABCDEF"))).toEqual(Option.some(game));
+    const originalId = first.getPen().clientId;
+    expect(originalId).not.toBe(null);
+    first.close();
+
+    // Pre-#55 storage: ClientId only, no token.
+    globalThis.localStorage?.setItem("tenbou.room-client:ABCDEF", originalId!);
+
+    const returning = connect("ABCDEF");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(Option.some(game));
+    // Missing token refuses the rebind, so this device is welcomed as a
+    // fresh Client and the new pair replaces the id-only entry.
+    expect(returning.getPen().clientId).not.toBe(originalId);
+    const stored = JSON.parse(
+      globalThis.localStorage?.getItem("tenbou.room-client:ABCDEF") ?? "null",
+    ) as { clientId: string; token: string };
+    expect(stored.clientId).toBe(returning.getPen().clientId);
+    expect(stored.token).toMatch(/^[0-9a-f]{32}$/);
+
+    returning.close();
+    const again = connect("ABCDEF");
+    expect(await Effect.runPromise(again.getGame("ABCDEF"))).toEqual(Option.some(game));
+    expect(again.getPen().clientId).toBe(stored.clientId);
   });
 
   it("does not seat a Client that proposes no Seat", async () => {

@@ -58,7 +58,7 @@ bun run deploy:worker # Worker + assets; prints the workers.dev URL
 
 Redeploys repeat these commands. Front- and backend ship
 together, so the protocol version (`ROOM_PROTOCOL_VERSION` in
-`shared/room.ts`, currently 4) always matches on both sides.
+`shared/room.ts`, currently 5) always matches on both sides.
 
 ## 3. Verify
 
@@ -94,6 +94,10 @@ create a room, claim a seat) is a welcome extra, not a requirement.
   that), counted in KV under `rl:<ip>`.
 - **Protocol mismatch:** a Client whose protocol version differs from
   the server's is refused with `{ "t": "error", "code": "protocol-mismatch" }`.
+  Protocol 5 (#55) adds a per-Client rebind token on `hello`/`welcome`.
+  After this deploy, a saved ClientId from protocol 4 (id only, no token)
+  is refused once; the Client stores the newly welcomed pair and later
+  reloads rebind normally.
 - **AGPL:** the app header/footer link to the GitHub source and the
   AGPL-3.0 license text; keep both in any deployment.
 - **Rooms expire** after `ROOM_TTL_MS` of inactivity; an expired Room

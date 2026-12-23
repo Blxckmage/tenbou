@@ -5,10 +5,12 @@ import {
   generateRoomCode,
   isClientRoomMessage,
   isRoomCode,
+  isRoomPersistedState,
   isServerRoomMessage,
   nicknameOf,
   ROOM_CODE_ALPHABET,
   ROOM_PROTOCOL_VERSION,
+  ROOM_TOKEN_CAP,
   ROOM_TTL_MS,
   type RoomExpiryStore,
   RoomServer,
@@ -88,6 +90,37 @@ function socket(): FakeSocket {
   };
 }
 
+function welcomeOf(
+  target: FakeSocket,
+  clientId?: string,
+): Extract<ServerRoomMessage, { t: "welcome" }> | undefined {
+  return [...target.received]
+    .reverse()
+    .find(
+      (message): message is Extract<ServerRoomMessage, { t: "welcome" }> =>
+        message.t === "welcome" &&
+        (clientId == null || message.clientId === clientId),
+    );
+}
+
+function tokenOf(target: FakeSocket, clientId: string): string {
+  const welcome = welcomeOf(target, clientId);
+  if (welcome == null) {
+    throw new Error(`expected a welcome for ${clientId}`);
+  }
+  return welcome.token;
+}
+
+function welcomedAs(target: FakeSocket, clientId: string): boolean {
+  return target.received.some(
+    (message) => message.t === "welcome" && message.clientId === clientId,
+  );
+}
+
+function isHexToken(token: string): boolean {
+  return /^[0-9a-f]{32}$/.test(token);
+}
+
 function harness(
   initial: Game | null = game,
   now: () => number = Date.now,
@@ -143,7 +176,11 @@ describe("room protocol", () => {
         nickname: "Player",
       }),
     );
-    expect(client.received[0]).toEqual({ t: "welcome", clientId: "phone-1" });
+    expect(client.received[0]).toMatchObject({
+      t: "welcome",
+      clientId: "phone-1",
+    });
+    expect(isHexToken(tokenOf(client, "phone-1"))).toBe(true);
   });
 
   it("names an unknown Room Code instead of hanging", async () => {
@@ -232,7 +269,7 @@ describe("room protocol", () => {
 
   it("validates server messages at the Schema boundary", () => {
     const valid: unknown[] = [
-      { t: "welcome", clientId: "phone-1" },
+      { t: "welcome", clientId: "phone-1", token: "00".repeat(16) },
       { t: "presence", clients: [{ clientId: "phone-1", nickname: "Alice" }] },
       { t: "state", game, pen: null },
       { t: "version", version: 2 },
@@ -246,6 +283,7 @@ describe("room protocol", () => {
       expect(isServerRoomMessage(message)).toBe(true);
     }
     const invalid: unknown[] = [
+      { t: "welcome", clientId: "phone-1" },
       { t: "state", game: { ...game, round: 1.5 }, pen: null },
       { t: "presence", clients: [{ clientId: "phone-1" }] },
       { t: "seats", seats: [{ clientId: "phone-1", seat: "5" }] },
@@ -267,6 +305,27 @@ describe("room protocol", () => {
 
     await server.receive(client, JSON.stringify({ t: "hello", protocol: 999 }));
 
+    expect(client.received[0]).toMatchObject({ t: "welcome" });
+    expect(client.received).toContainEqual({
+      t: "error",
+      code: "protocol-mismatch",
+    });
+  });
+
+  it("refuses protocol 4 now that rebind requires a token", async () => {
+    const sockets: FakeSocket[] = [];
+    const server = new RoomServer(memoryStore(), () => sockets);
+    const client = socket();
+    sockets.push(client);
+    server.connect(client);
+
+    await server.receive(
+      client,
+      JSON.stringify({ t: "hello", protocol: 4, nickname: "Player" }),
+    );
+
+    expect(ROOM_PROTOCOL_VERSION).toBe(5);
+    expect(client.received[0]).toMatchObject({ t: "welcome" });
     expect(client.received).toContainEqual({
       t: "error",
       code: "protocol-mismatch",
@@ -407,6 +466,7 @@ describe("restart persistence (#35)", () => {
         nickname: "Alice",
         seat: "1",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
@@ -416,6 +476,7 @@ describe("restart persistence (#35)", () => {
     expect(aliceBack.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(aliceBack.received).not.toContainEqual({
       t: "error",
@@ -456,16 +517,15 @@ describe("restart persistence (#35)", () => {
         protocol: ROOM_PROTOCOL_VERSION,
         nickname: "Mallory",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
-    expect(intruder.received).toContainEqual({
-      t: "welcome",
-      clientId: intruderId,
-    });
+    expect(welcomedAs(intruder, intruderId)).toBe(true);
     expect(intruder.received).not.toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(intruder.received).toContainEqual({
       t: "presence",
@@ -499,6 +559,7 @@ describe("restart persistence (#35)", () => {
         nickname: "Alice",
         seat: "1",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
@@ -509,6 +570,7 @@ describe("restart persistence (#35)", () => {
     expect(back.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(back.received).toContainEqual({
       t: "presence",
@@ -533,14 +595,8 @@ describe("restart persistence (#35)", () => {
         clientId: "phone-99",
       }),
     );
-    expect(stranger.received).toContainEqual({
-      t: "welcome",
-      clientId: strangerId,
-    });
-    expect(stranger.received).not.toContainEqual({
-      t: "welcome",
-      clientId: "phone-99",
-    });
+    expect(welcomedAs(stranger, strangerId)).toBe(true);
+    expect(welcomedAs(stranger, "phone-99")).toBe(false);
   });
 
   it("initialises a legacy Room with only a stored Game at Version 0 and persists from there", async () => {
@@ -585,6 +641,370 @@ describe("restart persistence (#35)", () => {
         { clientId: alice.clientId, nickname: "Alice" },
         { clientId: carol.clientId, nickname: "Carol" },
       ],
+    });
+  });
+});
+
+describe("rebind tokens (#55)", () => {
+  it("mints a 128-bit token on the first hello and keeps it off broadcasts and attachments", async () => {
+    const sockets: FakeSocket[] = [];
+    const server = new RoomServer(memoryStore(game), () => sockets, {
+      state: memoryState(),
+    });
+    const alice = socket();
+    sockets.push(alice);
+    server.connect(alice);
+    await server.receive(
+      alice,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+      }),
+    );
+
+    const welcome = welcomeOf(alice, "phone-1");
+    expect(welcome).toBeDefined();
+    expect(isHexToken(welcome!.token)).toBe(true);
+
+    const bob = socket();
+    sockets.push(bob);
+    server.connect(bob);
+    await server.receive(
+      bob,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Bob",
+      }),
+    );
+
+    for (const message of [...alice.received, ...bob.received]) {
+      if (message.t === "welcome") {
+        continue;
+      }
+      expect(JSON.stringify(message)).not.toContain(welcome!.token);
+    }
+  });
+
+  it("does not put the token on a hibernation attachment", async () => {
+    type AttachedSocket = FakeSocket & {
+      serializeAttachment: (attachment: unknown) => void;
+      deserializeAttachment: () => unknown;
+    };
+    let attachment: unknown = { clientId: null };
+    const alice: AttachedSocket = {
+      received: [],
+      send(data) {
+        this.received.push(JSON.parse(data) as ServerRoomMessage);
+      },
+      serializeAttachment(value) {
+        attachment = value;
+      },
+      deserializeAttachment() {
+        return attachment;
+      },
+    };
+    const sockets: FakeSocket[] = [alice];
+    const server = new RoomServer(memoryStore(game), () => sockets, {
+      state: memoryState(),
+    });
+    server.connect(alice);
+    await server.receive(
+      alice,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+      }),
+    );
+    expect(alice.deserializeAttachment()).toEqual({ clientId: "phone-1" });
+    expect(JSON.stringify(alice.deserializeAttachment())).not.toContain(
+      tokenOf(alice, "phone-1"),
+    );
+  });
+
+  it("rebinds with a matching token and does not rotate it", async () => {
+    const { server, join, sockets } = harness(
+      game,
+      Date.now,
+      undefined,
+      undefined,
+      memoryState(),
+    );
+    const alice = await join("Alice", "1");
+    const original = tokenOf(alice.socket, alice.clientId);
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = socket();
+    sockets.push(back);
+    server.connect(back);
+    await server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+        token: original,
+      }),
+    );
+
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+      token: original,
+    });
+  });
+
+  it("refuses a missing or wrong token and welcomes a fresh identity with a new token", async () => {
+    const { server, join, sockets } = harness(
+      game,
+      Date.now,
+      undefined,
+      undefined,
+      memoryState(),
+    );
+    const alice = await join("Alice");
+    const original = tokenOf(alice.socket, alice.clientId);
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const missing = socket();
+    sockets.push(missing);
+    const missingId = server.connect(missing);
+    await server.receive(
+      missing,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: alice.clientId,
+      }),
+    );
+    expect(welcomedAs(missing, alice.clientId)).toBe(false);
+    expect(welcomedAs(missing, missingId)).toBe(true);
+    expect(tokenOf(missing, missingId)).not.toBe(original);
+    await server.disconnect(missing);
+    sockets.splice(sockets.indexOf(missing), 1);
+
+    const wrong = socket();
+    sockets.push(wrong);
+    const wrongId = server.connect(wrong);
+    await server.receive(
+      wrong,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: alice.clientId,
+        token: "ff".repeat(16),
+      }),
+    );
+    expect(welcomedAs(wrong, alice.clientId)).toBe(false);
+    expect(welcomedAs(wrong, wrongId)).toBe(true);
+    expect(isHexToken(tokenOf(wrong, wrongId))).toBe(true);
+  });
+
+  it("rejects a non-canonical phone-01 presentation in wasIssued", async () => {
+    const { server, join, sockets } = harness(
+      game,
+      Date.now,
+      undefined,
+      undefined,
+      memoryState(),
+    );
+    const alice = await join("Alice");
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const alias = socket();
+    sockets.push(alias);
+    const aliasId = server.connect(alias);
+    await server.receive(
+      alias,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: "phone-01",
+        token: tokenOf(alice.socket, alice.clientId),
+      }),
+    );
+    expect(welcomedAs(alias, "phone-01")).toBe(false);
+    expect(welcomedAs(alias, alice.clientId)).toBe(false);
+    expect(welcomedAs(alias, aliasId)).toBe(true);
+  });
+
+  it("refuses a protocol mismatch before rebind while still welcoming first", async () => {
+    const { server, join, sockets } = harness(
+      game,
+      Date.now,
+      undefined,
+      undefined,
+      memoryState(),
+    );
+    const alice = await join("Alice");
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = socket();
+    sockets.push(back);
+    const freshId = server.connect(back);
+    await server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: 4,
+        nickname: "Alice",
+        clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
+      }),
+    );
+
+    expect(back.received[0]).toMatchObject({
+      t: "welcome",
+      clientId: freshId,
+    });
+    expect(welcomedAs(back, alice.clientId)).toBe(false);
+    expect(back.received).toContainEqual({
+      t: "error",
+      code: "protocol-mismatch",
+    });
+  });
+
+  it("loads legacy persisted state without tokens and keeps Version", async () => {
+    const stored: RoomPersistedState = {
+      version: 7,
+      pen: { holder: null, expiresAt: 0 },
+      presence: [],
+      seats: [],
+      nextClient: 4,
+    };
+    expect(isRoomPersistedState(stored)).toBe(true);
+    const { server, join } = harness(
+      game,
+      Date.now,
+      memoryStore(game),
+      undefined,
+      memoryState(stored),
+    );
+    await server.start();
+    const alice = await join("Alice");
+    expect(alice.clientId).toBe("phone-4");
+    expect(alice.socket.received).toContainEqual({ t: "version", version: 7 });
+  });
+
+  it("preserves tokens across RoomServer recreation", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const first = harness(game, Date.now, store, undefined, state);
+    const alice = await first.join("Alice");
+    const original = tokenOf(alice.socket, alice.clientId);
+    await first.server.disconnect(alice.socket);
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const back = socket();
+    restarted.sockets.push(back);
+    restarted.server.connect(back);
+    await restarted.server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        clientId: alice.clientId,
+        token: original,
+      }),
+    );
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+      token: original,
+    });
+  });
+
+  it("evicts the oldest departed token first and keeps live Clients", async () => {
+    const store = memoryStore(game);
+    let persisted: RoomPersistedState | undefined;
+    const state: RoomStateStore = {
+      get: () => Promise.resolve(persisted),
+      set: (next) => {
+        persisted = next;
+        return Promise.resolve();
+      },
+    };
+    const first = harness(game, Date.now, store, undefined, state);
+    const joined: Array<{ socket: FakeSocket; clientId: string; token: string }> =
+      [];
+    for (let i = 0; i < ROOM_TOKEN_CAP; i++) {
+      const client = await first.join(`P${i}`);
+      joined.push({
+        socket: client.socket,
+        clientId: client.clientId,
+        token: tokenOf(client.socket, client.clientId),
+      });
+    }
+
+    const oldest = joined[0];
+    await first.server.disconnect(oldest.socket);
+    first.sockets.splice(first.sockets.indexOf(oldest.socket), 1);
+
+    const extra = await first.join("Extra");
+    expect(persisted?.tokens?.some((entry) => entry.clientId === oldest.clientId)).toBe(
+      false,
+    );
+    for (const live of joined.slice(1)) {
+      expect(
+        persisted?.tokens?.some((entry) => entry.clientId === live.clientId),
+      ).toBe(true);
+    }
+    expect(
+      persisted?.tokens?.some((entry) => entry.clientId === extra.clientId),
+    ).toBe(true);
+
+    const restarted = harness(game, Date.now, store, undefined, state);
+    await restarted.server.start();
+    const back = socket();
+    restarted.sockets.push(back);
+    const freshId = restarted.server.connect(back);
+    await restarted.server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "P0",
+        clientId: oldest.clientId,
+        token: oldest.token,
+      }),
+    );
+    expect(welcomedAs(back, oldest.clientId)).toBe(false);
+    expect(welcomedAs(back, freshId)).toBe(true);
+
+    const liveBack = socket();
+    restarted.sockets.push(liveBack);
+    restarted.server.connect(liveBack);
+    await restarted.server.receive(
+      liveBack,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "P1",
+        clientId: joined[1].clientId,
+        token: joined[1].token,
+      }),
+    );
+    // joined[1] is still connected on the first server, so this restart
+    // rebind is refused by the live-socket guard only if that socket is
+    // still listed. After recreation the old sockets are gone, so the
+    // preserved token must rebind.
+    expect(liveBack.received).toContainEqual({
+      t: "welcome",
+      clientId: joined[1].clientId,
+      token: joined[1].token,
     });
   });
 });
@@ -652,11 +1072,13 @@ describe("restart persistence failures (#35 review)", () => {
       protocol: ROOM_PROTOCOL_VERSION,
       nickname: "Alice",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     await restarted.server.receive(back, hello);
     expect(back.received).not.toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
 
     // Once the silent socket identifies itself, the same presentation is
@@ -673,6 +1095,7 @@ describe("restart persistence failures (#35 review)", () => {
     expect(back.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(back.received).toContainEqual({
       t: "presence",
@@ -765,11 +1188,13 @@ describe("hibernated socket attachments (#49)", () => {
         protocol: ROOM_PROTOCOL_VERSION,
         nickname: "Alice",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
     expect(back.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(back.deserializeAttachment()).toEqual({ clientId: alice.clientId });
   });
@@ -794,6 +1219,7 @@ describe("hibernated socket attachments (#49)", () => {
         nickname: "Alice",
         seat: "1",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
     expect(back.deserializeAttachment()).toEqual({ clientId: alice.clientId });
@@ -847,12 +1273,14 @@ describe("hibernated socket attachments (#49)", () => {
         nickname: "Alice",
         seat: "1",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
     expect(back.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     expect(back.received).toContainEqual({
       t: "presence",
@@ -918,16 +1346,15 @@ describe("hibernated socket attachments (#49)", () => {
         protocol: ROOM_PROTOCOL_VERSION,
         nickname: "Mallory",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
-    expect(mallory.received).toContainEqual({
-      t: "welcome",
-      clientId: malloryId,
-    });
+    expect(welcomedAs(mallory, malloryId)).toBe(true);
     expect(mallory.received).not.toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
   });
 
@@ -955,12 +1382,14 @@ describe("hibernated socket attachments (#49)", () => {
         protocol: ROOM_PROTOCOL_VERSION,
         nickname: "Alice",
         clientId: alice.clientId,
+        token: tokenOf(alice.socket, alice.clientId),
       }),
     );
 
     expect(back.received).toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
   });
 
@@ -986,11 +1415,13 @@ describe("hibernated socket attachments (#49)", () => {
       protocol: ROOM_PROTOCOL_VERSION,
       nickname: "Alice",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
     await woken.receive(back, hello);
     expect(back.received).not.toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
 
     live.splice(live.indexOf(malformed), 1);
@@ -1000,6 +1431,7 @@ describe("hibernated socket attachments (#49)", () => {
     expect(back.received).not.toContainEqual({
       t: "welcome",
       clientId: alice.clientId,
+      token: tokenOf(alice.socket, alice.clientId),
     });
   });
 
