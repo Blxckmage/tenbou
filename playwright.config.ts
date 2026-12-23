@@ -14,7 +14,6 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    headed: false,
   },
   // The suite runs against the Vite dev server, never a manually started
   // one: CI failed every test with ERR_CONNECTION_REFUSED without this.
