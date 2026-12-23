@@ -250,6 +250,9 @@ test.describe('Live multi-client gate', () => {
     const exchange = async (hello: object) => {
       const ws = new WebSocket(url);
       const messages: Array<Record<string, unknown>> = [];
+      const closed = new Promise<void>((resolve) => {
+        ws.onclose = () => resolve();
+      });
       const done = new Promise<void>((resolve) => {
         ws.onmessage = (event) => {
           messages.push(JSON.parse(event.data as string) as Record<string, unknown>);
@@ -260,7 +263,44 @@ test.describe('Live multi-client gate', () => {
       });
       await done;
       ws.close();
+      // Let the close settle before the next exchange opens its socket:
+      // the server broadcasts presence/seats on disconnect to every live
+      // socket, so a still-closing prior socket can otherwise land those
+      // broadcasts on the next socket ahead of its welcome (#64).
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, 5_000);
+        }),
+      ]);
+      if (timer != null) {
+        clearTimeout(timer);
+      }
       return messages;
+    };
+
+    // welcome rides hello (see RoomServer.receive): it must precede this
+    // hello's own deliveries. The only messages that may land before it
+    // are a prior socket's disconnect broadcasts (presence/seats, plus
+    // pen if it held the Pen), which the server delivers to every live
+    // socket including this pre-hello one (#64).
+    const expectWelcomeBeforeError = (
+      messages: Array<Record<string, unknown>>,
+      code: string,
+    ) => {
+      const welcome = messages.findIndex((m) => m.t === 'welcome');
+      const error = messages.findIndex(
+        (m) => m.t === 'error' && m.code === code,
+      );
+      expect(welcome).toBeGreaterThanOrEqual(0);
+      expect(
+        messages
+          .slice(0, welcome)
+          .every((m) => m.t === 'presence' || m.t === 'seats' || m.t === 'pen'),
+      ).toBe(true);
+      expect(error).toBeGreaterThan(welcome);
+      expect(messages).toContainEqual({ t: 'error', code });
     };
 
     const seatFour = await exchange({
@@ -271,15 +311,15 @@ test.describe('Live multi-client gate', () => {
     });
     // Regression: welcome must arrive on hello — an open-time welcome
     // never reaches a real Client (live-only loss fake transports miss).
+    // First socket on a fresh Room: no prior disconnect can race it.
     expect(seatFour[0]).toMatchObject({ t: 'welcome' });
-    expect(seatFour).toContainEqual({ t: 'error', code: 'seat-taken' });
+    expectWelcomeBeforeError(seatFour, 'seat-taken');
 
     const wrongProtocol = await exchange({
       t: 'hello',
       protocol: 999,
       nickname: 'WrongProtocol',
     });
-    expect(wrongProtocol[0]).toMatchObject({ t: 'welcome' });
-    expect(wrongProtocol).toContainEqual({ t: 'error', code: 'protocol-mismatch' });
+    expectWelcomeBeforeError(wrongProtocol, 'protocol-mismatch');
   });
 });
