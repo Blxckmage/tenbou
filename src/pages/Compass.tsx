@@ -254,66 +254,58 @@ function CompassWithGame({
   // and the score/winner/riichi handlers for that slot share one index.
   // Without a playerSeat (local Compass) this is the identity mapping.
   const seatCount = seatCountForScores(scores.length);
-  const bottomSeatIndex = seatIndexAtDisplayPosition(0, playerSeat, seatCount);
-  const rightSeatIndex = seatIndexAtDisplayPosition(1, playerSeat, seatCount);
-  const topSeatIndex = seatIndexAtDisplayPosition(2, playerSeat, seatCount);
-  const leftSeatIndex = seatIndexAtDisplayPosition(3, playerSeat, seatCount);
+  const displaySlots = (
+    [
+      {
+        position: 0,
+        outerClass: "absolute bottom-0 left-1/2 -translate-x-1/2",
+        innerClass: "h-fit w-[min(70vh,70vw)]",
+        vertical: false,
+      },
+      {
+        position: 1,
+        outerClass: "absolute top-1/2 right-0 -translate-y-1/2",
+        innerClass: "h-[min(70vh,70vw)] w-fit rotate-180",
+        vertical: true,
+      },
+      {
+        position: 2,
+        outerClass: "absolute top-0 left-1/2 -translate-x-1/2",
+        innerClass: "h-fit w-[min(70vh,70vw)] rotate-180",
+        vertical: false,
+      },
+      {
+        position: 3,
+        outerClass: "absolute top-1/2 left-0 -translate-y-1/2",
+        innerClass: "h-[min(70vh,70vw)] w-fit",
+        vertical: true,
+      },
+    ] as const
+  ).map((slot) => ({
+    ...slot,
+    ix: seatIndexAtDisplayPosition(slot.position, playerSeat, seatCount),
+  }));
   return useFourWayCompass !== "false" ? (
     <div className="relative h-screen w-screen">
       {shareBadge}
       {presencePanel}
       {penBanner}
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
-        <div className="h-fit w-[min(70vh,70vw)]">
-          <ScoreDisplayInCompass
-            ix={bottomSeatIndex}
-            oldScores={oldScores}
-            game={game}
-            onScoreClick={() => setScoreUpdater(bottomSeatIndex)}
-            onTileClick={() => setWinner(bottomSeatIndex)}
-            onRiichiClick={() => void toggleRiichiStick(bottomSeatIndex)}
-          />
-        </div>
-      </div>
-      <div className="absolute top-1/2 right-0 -translate-y-1/2">
-        <div className="h-[min(70vh,70vw)] w-fit rotate-180">
-          <ScoreDisplayInCompass
-            vertical
-            ix={rightSeatIndex}
-            oldScores={oldScores}
-            game={game}
-            onScoreClick={() => setScoreUpdater(rightSeatIndex)}
-            onTileClick={() => setWinner(rightSeatIndex)}
-            onRiichiClick={() => void toggleRiichiStick(rightSeatIndex)}
-          />
-        </div>
-      </div>
-      <div className="absolute top-0 left-1/2 -translate-x-1/2">
-        <div className="h-fit w-[min(70vh,70vw)] rotate-180">
-          <ScoreDisplayInCompass
-            ix={topSeatIndex}
-            oldScores={oldScores}
-            game={game}
-            onScoreClick={() => setScoreUpdater(topSeatIndex)}
-            onTileClick={() => setWinner(topSeatIndex)}
-            onRiichiClick={() => void toggleRiichiStick(topSeatIndex)}
-          />
-        </div>
-      </div>
-      {settings.sanma == null && (
-        <div className="absolute top-1/2 left-0 -translate-y-1/2">
-          <div className="h-[min(70vh,70vw)] w-fit">
-            <ScoreDisplayInCompass
-              vertical
-              ix={leftSeatIndex}
-              oldScores={oldScores}
-              game={game}
-              onScoreClick={() => setScoreUpdater(leftSeatIndex)}
-              onTileClick={() => setWinner(leftSeatIndex)}
-              onRiichiClick={() => void toggleRiichiStick(leftSeatIndex)}
-            />
+      {displaySlots.map((slot) =>
+        slot.position === 3 && settings.sanma != null ? null : (
+          <div key={slot.position} className={slot.outerClass}>
+            <div className={slot.innerClass}>
+              <ScoreDisplayInCompass
+                vertical={slot.vertical}
+                ix={slot.ix}
+                oldScores={oldScores}
+                game={game}
+                onScoreClick={() => setScoreUpdater(slot.ix)}
+                onTileClick={() => setWinner(slot.ix)}
+                onRiichiClick={() => void toggleRiichiStick(slot.ix)}
+              />
+            </div>
           </div>
-        </div>
+        ),
       )}
       {scoreUpdater != null && (
         <ScoreUpdateDialog
@@ -506,51 +498,20 @@ function CompassWithGame({
               </div>
             </div>
           </div>
-          <div className="h-fit w-[min(70vh,70vw)]">
-            <ScoreDisplayInCompass
-              ix={bottomSeatIndex}
-              oldScores={oldScores}
-              game={game}
-              onScoreClick={() => setScoreUpdater(bottomSeatIndex)}
-              onTileClick={() => setWinner(bottomSeatIndex)}
-              onRiichiClick={() => void toggleRiichiStick(bottomSeatIndex)}
-              playerLabel={`P${bottomSeatIndex + 1}`}
-            />
-          </div>
-          <div className="h-fit w-[min(70vh,70vw)]">
-            <ScoreDisplayInCompass
-              ix={rightSeatIndex}
-              oldScores={oldScores}
-              game={game}
-              onScoreClick={() => setScoreUpdater(rightSeatIndex)}
-              onTileClick={() => setWinner(rightSeatIndex)}
-              onRiichiClick={() => void toggleRiichiStick(rightSeatIndex)}
-              playerLabel={`P${rightSeatIndex + 1}`}
-            />
-          </div>
-          <div className="h-fit w-[min(70vh,70vw)]">
-            <ScoreDisplayInCompass
-              ix={topSeatIndex}
-              oldScores={oldScores}
-              game={game}
-              onScoreClick={() => setScoreUpdater(topSeatIndex)}
-              onTileClick={() => setWinner(topSeatIndex)}
-              onRiichiClick={() => void toggleRiichiStick(topSeatIndex)}
-              playerLabel={`P${topSeatIndex + 1}`}
-            />
-          </div>
-          {settings.sanma == null && (
-            <div className="h-fit w-[min(70vh,70vw)]">
-              <ScoreDisplayInCompass
-                ix={leftSeatIndex}
-                oldScores={oldScores}
-                game={game}
-                onScoreClick={() => setScoreUpdater(leftSeatIndex)}
-                onTileClick={() => setWinner(leftSeatIndex)}
-                onRiichiClick={() => void toggleRiichiStick(leftSeatIndex)}
-                playerLabel={`P${leftSeatIndex + 1}`}
-              />
-            </div>
+          {displaySlots.map((slot) =>
+            slot.position === 3 && settings.sanma != null ? null : (
+              <div key={slot.position} className="h-fit w-[min(70vh,70vw)]">
+                <ScoreDisplayInCompass
+                  ix={slot.ix}
+                  oldScores={oldScores}
+                  game={game}
+                  onScoreClick={() => setScoreUpdater(slot.ix)}
+                  onTileClick={() => setWinner(slot.ix)}
+                  onRiichiClick={() => void toggleRiichiStick(slot.ix)}
+                  playerLabel={`P${slot.ix + 1}`}
+                />
+              </div>
+            ),
           )}
         </div>
       </div>
