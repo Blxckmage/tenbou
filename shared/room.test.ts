@@ -163,7 +163,7 @@ describe("room protocol", () => {
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
     await server.receive(
       holder.socket,
-      JSON.stringify({ t: "mutate", game: updated }),
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
     );
 
     const late = await join();
@@ -183,7 +183,7 @@ describe("room protocol", () => {
     const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
     await server.receive(
       first.socket,
-      JSON.stringify({ t: "mutate", game: updated }),
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
     );
 
     for (const client of [first, second]) {
@@ -205,7 +205,7 @@ describe("room protocol", () => {
 
       await server.receive(
         holder.socket,
-        JSON.stringify({ t: "mutate", game: updated }),
+        JSON.stringify({ t: "mutate", game: updated, version: 0 }),
       );
 
       for (const client of [holder, viewer]) {
@@ -299,7 +299,7 @@ describe("room protocol", () => {
     await first.server.receive(holder.socket, JSON.stringify({ t: "acquire" }));
     await first.server.receive(
       holder.socket,
-      JSON.stringify({ t: "mutate", game: updated }),
+      JSON.stringify({ t: "mutate", game: updated, version: 0 }),
     );
 
     const restarted = harness(game, Date.now, store);
@@ -816,7 +816,7 @@ describe("the Pen", () => {
 
     await server.receive(
       client.socket,
-      JSON.stringify({ t: "one-tap", game: updated }),
+      JSON.stringify({ t: "one-tap", game: updated, version: 0 }),
     );
 
     expect(client.socket.received).toContainEqual({
@@ -850,11 +850,11 @@ describe("the Pen", () => {
     await Promise.all([
       server.receive(
         first.socket,
-        JSON.stringify({ t: "one-tap", game: firstGame }),
+        JSON.stringify({ t: "one-tap", game: firstGame, version: 0 }),
       ),
       server.receive(
         second.socket,
-        JSON.stringify({ t: "one-tap", game: secondGame }),
+        JSON.stringify({ t: "one-tap", game: secondGame, version: 0 }),
       ),
     ]);
 
@@ -874,7 +874,7 @@ describe("the Pen", () => {
 
     await server.receive(
       viewer.socket,
-      JSON.stringify({ t: "mutate", game: { ...game, scores: [1, 2, 3, 4] } }),
+      JSON.stringify({ t: "mutate", game: { ...game, scores: [1, 2, 3, 4] }, version: 0 }),
     );
 
     expect(viewer.socket.received).toContainEqual({
@@ -898,7 +898,7 @@ describe("the Pen", () => {
 
     await server.receive(
       viewer.socket,
-      JSON.stringify({ t: "one-tap", game: updated }),
+      JSON.stringify({ t: "one-tap", game: updated, version: 0 }),
     );
 
     expect(viewer.socket.received).toContainEqual({
@@ -1130,6 +1130,55 @@ describe("the Version", () => {
         version: 2,
       });
     }
+  });
+
+  it("refuses a mutation without a Version and resyncs the current Game", async () => {
+    const { server, join } = harness();
+    const holder = await join();
+    await server.receive(holder.socket, JSON.stringify({ t: "acquire" }));
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await server.receive(
+      holder.socket,
+      JSON.stringify({ t: "mutate", game: updated }),
+    );
+
+    // Resynced with the pre-write Game and Version, never the new Game.
+    expect(holder.socket.received).toContainEqual({
+      t: "state",
+      game,
+      pen: holder.clientId,
+    });
+    const late = await join();
+    expect(late.socket.received).toContainEqual({ t: "state", game, pen: holder.clientId });
+    expect(late.socket.received).not.toContainEqual({
+      t: "state",
+      game: updated,
+      pen: holder.clientId,
+    });
+  });
+
+  it("refuses a one-tap without a Version", async () => {
+    const { server, join } = harness();
+    const tapper = await join();
+
+    const updated = { ...game, scores: [30000, 24000, 21000, 25000] };
+    await server.receive(
+      tapper.socket,
+      JSON.stringify({ t: "one-tap", game: updated }),
+    );
+
+    // The tapper is resynced on top of its hello snapshot (same Game, pen null).
+    expect(
+      tapper.socket.received.filter((m) => m.t === "state"),
+    ).toHaveLength(2);
+    const late = await join();
+    expect(late.socket.received).toContainEqual({ t: "state", game, pen: null });
+    expect(late.socket.received).not.toContainEqual({
+      t: "state",
+      game: updated,
+      pen: null,
+    });
   });
 
   it("names a non-numeric Version in a mutation as invalid", () => {

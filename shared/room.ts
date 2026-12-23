@@ -537,8 +537,10 @@ export async function handleRoomMessage(
     return [...expired, ...blocked(client, ctx.penState.holder)];
   }
   // A write based on an older Version is refused before anything is stored,
-  // and answers with the current Game so the Client replaces its view.
-  if (message.version !== undefined && message.version !== ctx.version.value) {
+  // and answers with the current Game so the Client replaces its view. An
+  // absent Version never matches: it skips no check, so a Client that has not
+  // yet received a snapshot resyncs instead of overwriting blindly (#50).
+  if (message.version !== ctx.version.value) {
     const current = await currentGame(ctx);
     return current
       ? [
