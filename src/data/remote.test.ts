@@ -157,14 +157,20 @@ function dropConnection(code: string): void {
 // Advance the Room while a Client cannot see the broadcast, the way a phone
 // with a dropped connection falls behind. No storage is read or written here:
 // the write goes through the same protocol message any other Client sends.
+const silentlyAdvanced = new Map<string, number>();
+
 async function advanceRoomSilently(code: string, game: Game): Promise<void> {
   const server = servers.get(code)!;
   const connected = peers.get(code) ?? [];
   peers.set(code, []);
+  // A version-less write is now refused and resynced (#50), so the silent
+  // advance must name the Room's current Version like a real Client.
+  const version = silentlyAdvanced.get(code) ?? 0;
+  silentlyAdvanced.set(code, version + 1);
   try {
     await server.receive(
       { send: () => {} },
-      JSON.stringify({ t: "one-tap", game }),
+      JSON.stringify({ t: "one-tap", game, version }),
     );
   } finally {
     peers.set(code, connected);
@@ -218,6 +224,7 @@ function expireRoom(code: string): void {
 beforeEach(() => {
   now = 0;
   servers.clear();
+  silentlyAdvanced.clear();
   peers.clear();
   connections.length = 0;
   // Default to a nickname for tests unless explicitly overridden
