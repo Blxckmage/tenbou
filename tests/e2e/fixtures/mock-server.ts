@@ -47,6 +47,9 @@ export class MockRoomServer {
   private penHolder: string | null = null;
   private scores: number[] = [...GAME.scores];
   private readonly clientId = 'phone-1';
+  // Protocol 5 welcome carries a rebind token; the mock mints a stable
+  // one so the real Client can store the pair.
+  private readonly token = '00'.repeat(16);
 
   // When true, the next seat proposal is refused as seat-taken, as if
   // another Client claimed the Seat in the gap between render and hello.
@@ -92,7 +95,7 @@ export class MockRoomServer {
   private onHello(ws: WebSocketRoute, message: { seat?: string; nickname?: string }): void {
     // Mirror the real server: welcome rides the first hello, not socket
     // open (an open-time welcome never reaches a real Client).
-    this.send(ws, { t: 'welcome', clientId: this.clientId });
+    this.send(ws, { t: 'welcome', clientId: this.clientId, token: this.token });
     if (message.nickname) {
       this.myNickname = message.nickname;
     }

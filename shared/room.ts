@@ -6,7 +6,14 @@ import { GameSchema, type Game, WindSchema, type Wind } from "./game";
 // Seat, so older Clients would reject the new message. They must reload.
 // Version 4 adds the optional hello clientId used to rebind a returning
 // Client to its persisted identity after a server restart (#35).
-export const ROOM_PROTOCOL_VERSION = 4;
+// Version 5 requires a per-Client rebind token alongside that ClientId:
+// sequential phone-N ids are guessable once the owner is offline (#55).
+export const ROOM_PROTOCOL_VERSION = 5;
+// 128-bit rebind tokens, hex-encoded. Minted with crypto.getRandomValues.
+export const CLIENT_TOKEN_BYTES = 16;
+// Bound on persisted rebind tokens. Oldest departed entries are evicted
+// first; a live Client's token is never dropped to make room.
+export const ROOM_TOKEN_CAP = 32;
 export const ROOM_CODE_LENGTH = 6;
 // Omits look-alikes: 0/O and 1/I.
 export const ROOM_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -71,6 +78,9 @@ export const ClientRoomMessageSchema = Schema.Union(
     // again so the server can rebind this socket to its persisted identity
     // after a restart. Absent for a first join.
     clientId: Schema.optional(Schema.String),
+    // The rebind token welcomed with that ClientId. Both must match; a
+    // missing or wrong token refuses the rebind (#55).
+    token: Schema.optional(Schema.String),
   }).pipe(Schema.mutable),
   Schema.Struct({ t: Schema.Literal("acquire") }).pipe(Schema.mutable),
   Schema.Struct({
@@ -107,6 +117,7 @@ export const ServerRoomMessageSchema = Schema.Union(
   Schema.Struct({
     t: Schema.Literal("welcome"),
     clientId: Schema.String,
+    token: Schema.String,
   }).pipe(Schema.mutable),
   Schema.Struct({
     t: Schema.Literal("presence"),
@@ -171,6 +182,12 @@ export interface RoomExpiryStore {
 // drops the Pen, presence, seats and the Client counter (#35). One blob
 // persisted through this seam survives the restart; the socket map cannot
 // be persisted and is rebuilt as Clients rebind (see hello's clientId).
+export const ClientTokenSchema = Schema.Struct({
+  clientId: Schema.String,
+  token: Schema.String,
+}).pipe(Schema.mutable);
+export type ClientToken = typeof ClientTokenSchema.Type;
+
 export const RoomPersistedStateSchema = Schema.Struct({
   version: Schema.Int.pipe(Schema.nonNegative()),
   pen: Schema.Struct({
@@ -180,6 +197,11 @@ export const RoomPersistedStateSchema = Schema.Struct({
   presence: Schema.mutable(Schema.Array(PresenceEntrySchema)),
   seats: Schema.mutable(Schema.Array(SeatAssignmentSchema)),
   nextClient: Schema.Int.pipe(Schema.greaterThanOrEqualTo(1)),
+  // Optional so Durable Object blobs written before #55 still validate.
+  // A missing field must never fail the load and reset Version to 0.
+  tokens: Schema.optional(
+    Schema.mutable(Schema.Array(ClientTokenSchema)),
+  ),
 });
 export type RoomPersistedState = typeof RoomPersistedStateSchema.Type;
 
@@ -255,13 +277,36 @@ export function createPresenceState(): PresenceState {
   return { members: new Map() };
 }
 
-// The one phone-number parser: the N in a strictly-shaped `phone-N`
-// ClientId, or null for anything else. Sorting falls back to
-// MAX_SAFE_INTEGER for the null case; the rebind check additionally
-// requires 1 <= N < nextClient.
+// The one phone-number parser: the N in a canonical `phone-N` ClientId
+// (`phone-1`, never `phone-01` or `phone-0`), or null for anything else.
+// Sorting falls back to MAX_SAFE_INTEGER for the null case; the rebind
+// check additionally requires 1 <= N < nextClient.
 function phoneNumber(clientId: ClientId): number | null {
-  const match = /^phone-(\d+)$/.exec(clientId);
-  return match ? Number(match[1]) : null;
+  const match = /^phone-([1-9]\d*)$/.exec(clientId);
+  if (!match) {
+    return null;
+  }
+  const number = Number(match[1]);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+export function mintClientToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(CLIENT_TOKEN_BYTES));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Length-independent equality would leak the token through timing; compare
+// every character even after the first mismatch. Different lengths fail
+// without walking the presented value against the stored one.
+export function tokensEqual(left: string, right: string): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) {
+    diff |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
 function clientNumber(clientId: ClientId): number {
@@ -586,7 +631,7 @@ export interface RoomSocket {
   send: (data: string) => void;
   // Cloudflare hibernation attachments (`serializeAttachment` /
   // `deserializeAttachment`). Optional so unit-test fakes stay valid.
-  // Only the ClientId is stored — never a secret or token (#49).
+  // Only the ClientId is stored — never a secret or token (#49, #55).
   serializeAttachment?: (attachment: unknown) => void;
   deserializeAttachment?: () => unknown;
 }
@@ -633,6 +678,9 @@ export class RoomServer {
   private seats = new Map<ClientId, Wind>();
   private now: () => number;
   private nextClient = 1;
+  // Issuance order: oldest first, so eviction can drop departed entries
+  // from the front without scanning a separate timestamp.
+  private tokens: ClientToken[] = [];
   private writeBarrier = createWriteBarrier();
   private expiryStore: RoomExpiryStore | undefined;
   private expiresAt: RoomDeadline = 0;
@@ -693,6 +741,7 @@ export class RoomServer {
       presence: presenceList(this.presenceState),
       seats: seatList(this.seats),
       nextClient: this.nextClient,
+      tokens: this.tokens.map((entry) => ({ ...entry })),
     };
   }
 
@@ -732,6 +781,9 @@ export class RoomServer {
           this.seats.set(clientId, seat);
         }
         this.nextClient = stored.nextClient;
+        this.tokens = stored.tokens
+          ? stored.tokens.map((entry) => ({ ...entry }))
+          : [];
       } else {
         await this.persistState();
       }
@@ -765,6 +817,58 @@ export class RoomServer {
   private wasIssued(clientId: ClientId): boolean {
     const number = phoneNumber(clientId);
     return number != null && number >= 1 && number < this.nextClient;
+  }
+
+  private tokenOf(clientId: ClientId): string | undefined {
+    return this.tokens.find((entry) => entry.clientId === clientId)?.token;
+  }
+
+  private tokenMatches(clientId: ClientId, presented: string | undefined): boolean {
+    if (presented == null || presented === "") {
+      return false;
+    }
+    const stored = this.tokenOf(clientId);
+    return stored != null && tokensEqual(stored, presented);
+  }
+
+  private isLiveClient(clientId: ClientId): boolean {
+    if (this.presenceState.members.has(clientId)) {
+      return true;
+    }
+    this.restoreAll();
+    for (const id of this.clients.values()) {
+      if (id === clientId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Drop oldest departed tokens until the list is within the cap. Live
+  // Clients keep theirs even if that leaves the list temporarily over cap.
+  private evictTokens(): void {
+    while (this.tokens.length > ROOM_TOKEN_CAP) {
+      const index = this.tokens.findIndex(
+        (entry) => !this.isLiveClient(entry.clientId),
+      );
+      if (index < 0) {
+        return;
+      }
+      this.tokens.splice(index, 1);
+    }
+  }
+
+  // Mint once per Client identity. A later hello or a successful rebind
+  // reuses the stored token so a dropped welcome cannot lock the owner out.
+  private ensureToken(clientId: ClientId): string {
+    const existing = this.tokenOf(clientId);
+    if (existing != null) {
+      return existing;
+    }
+    const token = mintClientToken();
+    this.tokens.push({ clientId, token });
+    this.evictTokens();
+    return token;
   }
 
   private writeAttachment(socket: RoomSocket, clientId: ClientId | null): void {
@@ -997,11 +1101,16 @@ export class RoomServer {
     await this.ensureState();
     await this.ensureExpiry();
     let client = this.register(socket);
+    // Protocol is checked before rebind so a mismatched hello cannot
+    // claim an identity. Welcome still rides this hello first: the live
+    // gate asserts welcome, then protocol-mismatch.
     if (
       parsed.t === "hello" &&
+      parsed.protocol === ROOM_PROTOCOL_VERSION &&
       parsed.clientId !== undefined &&
       parsed.clientId !== client &&
-      this.rebindable(parsed.clientId, socket)
+      this.rebindable(parsed.clientId, socket) &&
+      this.tokenMatches(parsed.clientId, parsed.token)
     ) {
       // Rebind this socket to the returning Client's persisted identity
       // and tell it at once: the welcome sent at connect named the fresh
@@ -1015,9 +1124,11 @@ export class RoomServer {
     }
     // Welcome on hello (see connect): the effective ClientId — rebound
     // when the block above honoured a presentation, fresh otherwise —
-    // reaches the Client ahead of this hello's own deliveries.
+    // reaches the Client ahead of this hello's own deliveries. The
+    // rebind token rides only this direct welcome, never a broadcast.
     if (parsed.t === "hello") {
-      socket.send(JSON.stringify({ t: "welcome", clientId: client }));
+      const token = this.ensureToken(client);
+      socket.send(JSON.stringify({ t: "welcome", clientId: client, token }));
     }
     const deliveries = await handleRoomMessage(
       this.context(),

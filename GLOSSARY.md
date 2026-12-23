@@ -29,8 +29,12 @@ A shared, live Game that Clients join by code. A Room holds exactly one Game.
 _Avoid_: Table, session, lobby
 
 **Room Code**:
-The short code that identifies a Room and grants access to it. Holding it is the only credential.
+The short code that identifies a Room and grants access to it. Holding it lets a Client join; it is not a Client identity.
 _Avoid_: Password, PIN, token
+
+**Rebind token**:
+The unguessable secret welcomed to one Client with its ClientId. A returning Client presents the pair to reclaim that identity after a disconnect or restart. Never broadcast, and never a Nickname.
+_Avoid_: Room Code, password, ClientId
 
 **Pen**:
 The exclusive right to change a Room's Game. Held by at most one Client at a time.
