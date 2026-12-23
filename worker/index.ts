@@ -177,6 +177,13 @@ export class Room {
     if (url.pathname.endsWith("/ws")) {
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1]);
+      // Mark the socket as accepted with no ClientId yet. Hibernation can
+      // wipe the in-memory map before hello; deserializeAttachment() then
+      // distinguishes this unbound socket from a pre-#49 socket that has
+      // no attachment at all. Identity is written later in connect/receive
+      // — not here, and not from webSocketOpen (absent from Cloudflare's
+      // Durable Object handler types; open-time frames never arrive).
+      pair[1].serializeAttachment({ clientId: null });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
@@ -216,6 +223,11 @@ export class Room {
     if (this.server.isExpired()) {
       await this.state.storage.deleteAll();
       this.server = this.makeServer();
+      // expire() already cleared attachments. Close leftover sockets so a
+      // Room recreated on this Durable Object cannot see an old phone-N.
+      for (const socket of this.state.getWebSockets()) {
+        socket.close();
+      }
     }
   }
 

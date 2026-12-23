@@ -584,6 +584,43 @@ export async function handleRoomMessage(
 
 export interface RoomSocket {
   send: (data: string) => void;
+  // Cloudflare hibernation attachments (`serializeAttachment` /
+  // `deserializeAttachment`). Optional so unit-test fakes stay valid.
+  // Only the ClientId is stored — never a secret or token (#49).
+  serializeAttachment?: (attachment: unknown) => void;
+  deserializeAttachment?: () => unknown;
+}
+
+// Written on accept before a ClientId exists, so a socket waiting to say
+// hello is distinct from a pre-#49 socket that has no attachment at all.
+const UNBOUND_ATTACHMENT = { clientId: null };
+
+type SocketIdentity =
+  | { kind: "legacy" }
+  | { kind: "unbound" }
+  | { kind: "bound"; clientId: ClientId }
+  | { kind: "malformed" };
+
+function readAttachment(socket: RoomSocket): SocketIdentity {
+  if (typeof socket.deserializeAttachment !== "function") {
+    return { kind: "legacy" };
+  }
+  const raw = socket.deserializeAttachment();
+  // Cloudflare returns null when serializeAttachment was never called.
+  if (raw == null) {
+    return { kind: "legacy" };
+  }
+  if (typeof raw !== "object" || !("clientId" in raw)) {
+    return { kind: "malformed" };
+  }
+  const clientId = (raw as { clientId: unknown }).clientId;
+  if (clientId === null) {
+    return { kind: "unbound" };
+  }
+  if (typeof clientId === "string" && clientId.length > 0) {
+    return { kind: "bound", clientId };
+  }
+  return { kind: "malformed" };
 }
 
 export class RoomServer {
@@ -714,10 +751,12 @@ export class RoomServer {
 
   // A returning Client presents the ClientId from its previous welcome.
   // The rebind is honoured only for an identity this Room issued and that
-  // no live socket currently holds — including sockets restored by
-  // hibernation that have not sent anything since (they are live but not
-  // yet mapped, so a rebind while one exists could steal a silent Client's
-  // identity; those Clients simply rejoin as strangers, as before #35).
+  // no live socket currently holds. Hibernation attachments restore that
+  // hold after a Durable Object wake, so a silent restored socket still
+  // blocks a steal (#49). A live socket with no attachment (accepted
+  // before this change) is unidentified and still refuses every rebind.
+  // A newly accepted socket whose attachment says "no ClientId yet" does
+  // not block: it is waiting to hello, not holding a silent identity.
   // "Issued" is wider than present/seated/holding: a clean disconnect
   // deletes those, yet the device may be returning from a reload rather
   // than gone for good, and the persisted counter still proves the Room
@@ -726,6 +765,38 @@ export class RoomServer {
   private wasIssued(clientId: ClientId): boolean {
     const number = phoneNumber(clientId);
     return number != null && number >= 1 && number < this.nextClient;
+  }
+
+  private writeAttachment(socket: RoomSocket, clientId: ClientId | null): void {
+    socket.serializeAttachment?.(
+      clientId == null ? UNBOUND_ATTACHMENT : { clientId },
+    );
+  }
+
+  // Rebuild socket -> ClientId from the hibernation attachment when the
+  // in-memory map was wiped by a Durable Object wake.
+  private restore(socket: RoomSocket): ClientId | undefined {
+    const mapped = this.clients.get(socket);
+    if (mapped != null) {
+      return mapped;
+    }
+    const identity = readAttachment(socket);
+    if (identity.kind !== "bound") {
+      return undefined;
+    }
+    this.clients.set(socket, identity.clientId);
+    return identity.clientId;
+  }
+
+  private restoreAll(): void {
+    for (const socket of this.sockets()) {
+      this.restore(socket);
+    }
+  }
+
+  private bind(socket: RoomSocket, client: ClientId): void {
+    this.clients.set(socket, client);
+    this.writeAttachment(socket, client);
   }
 
   private rebindable(rebindId: ClientId, socket: RoomSocket): boolean {
@@ -737,30 +808,39 @@ export class RoomServer {
     if (!known) {
       return false;
     }
+    this.restoreAll();
     for (const [other, id] of this.clients) {
       if (id === rebindId && other !== socket) {
         return false;
       }
     }
     for (const live of this.sockets()) {
-      if (live !== socket && !this.clients.has(live)) {
-        return false;
+      if (live === socket || this.clients.has(live)) {
+        continue;
       }
+      // Unbound: accepted, no ClientId yet. Anything else still live and
+      // unmapped is a legacy or malformed attachment and may be holding
+      // an identity we cannot see.
+      if (readAttachment(live).kind === "unbound") {
+        continue;
+      }
+      return false;
     }
     return true;
   }
 
   private register(socket: RoomSocket): ClientId {
-    const existing = this.clients.get(socket);
+    const existing = this.restore(socket);
     if (existing) {
       return existing;
     }
     const client = `phone-${this.nextClient++}`;
-    this.clients.set(socket, client);
+    this.bind(socket, client);
     return client;
   }
 
   private deliver(deliveries: RoomDelivery[]): void {
+    this.restoreAll();
     for (const { target, message } of deliveries) {
       const data = JSON.stringify(message);
       if (target === null) {
@@ -848,11 +928,22 @@ export class RoomServer {
     }
     await this.persistState();
     this.deliver(deliveries);
+    // Drop restored identities so a recreated Room on this Durable Object
+    // cannot collide with an old phone-N still sitting on a live socket.
+    if (expiredRoom) {
+      for (const socket of this.sockets()) {
+        this.clients.delete(socket);
+        socket.serializeAttachment?.(null);
+      }
+    }
   }
 
   async disconnect(socket: RoomSocket): Promise<void> {
-    const client = this.clients.get(socket);
+    const client = this.restore(socket);
     this.clients.delete(socket);
+    // Drop the attachment before broadcasts: deliver() restores identities
+    // from live sockets, and a closing socket can still be listed.
+    socket.serializeAttachment?.(null);
     if (client == null) {
       return;
     }
@@ -919,7 +1010,7 @@ export class RoomServer {
       // socket that was refused is now honoured); it goes away here.
       this.presenceState.members.delete(client);
       this.seats.delete(client);
-      this.clients.set(socket, parsed.clientId);
+      this.bind(socket, parsed.clientId);
       client = parsed.clientId;
     }
     // Welcome on hello (see connect): the effective ClientId — rebound

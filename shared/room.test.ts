@@ -639,8 +639,9 @@ describe("restart persistence failures (#35 review)", () => {
 
     const restarted = harness(game, Date.now, store, undefined, state);
     await restarted.server.start();
-    // A hibernation-restored socket that has sent nothing since the wake:
-    // live, but the in-memory map cannot say whose it is yet.
+    // A live socket accepted before attachments existed: no attachment, so
+    // after a wake the map cannot say whose it is. Rebind stays refused
+    // until that socket identifies itself (rolling-deploy guard, #49).
     const silent = socket();
     restarted.sockets.push(silent);
     const back = socket();
@@ -680,6 +681,393 @@ describe("restart persistence failures (#35 review)", () => {
         { clientId: "phone-3", nickname: "Bob" },
       ],
     });
+  });
+});
+
+describe("hibernated socket attachments (#49)", () => {
+  type AttachedSocket = FakeSocket & {
+    serializeAttachment: (attachment: unknown) => void;
+    deserializeAttachment: () => unknown;
+  };
+
+  function attachedSocket(initial: unknown = { clientId: null }): AttachedSocket {
+    let attachment: unknown = initial;
+    return {
+      received: [],
+      send(data) {
+        this.received.push(JSON.parse(data) as ServerRoomMessage);
+      },
+      serializeAttachment(value) {
+        attachment = value;
+      },
+      deserializeAttachment() {
+        return attachment;
+      },
+    };
+  }
+
+  async function joinAttached(
+    server: RoomServer,
+    sockets: FakeSocket[],
+    nickname: string,
+    seat?: Wind,
+  ) {
+    const next = attachedSocket();
+    sockets.push(next);
+    const clientId = server.connect(next);
+    await server.receive(
+      next,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname,
+        ...(seat ? { seat } : {}),
+      }),
+    );
+    return { socket: next, clientId };
+  }
+
+  function restartedOver(
+    store: RoomStore,
+    state: RoomStateStore,
+    sockets: FakeSocket[],
+    expiry?: RoomExpiryStore,
+    now: () => number = Date.now,
+  ) {
+    const server = new RoomServer(store, () => sockets, {
+      now,
+      expiry,
+      state,
+    });
+    return server;
+  }
+
+  it("writes the ClientId onto the socket attachment at connect and rebind", async () => {
+    const sockets: FakeSocket[] = [];
+    const server = new RoomServer(memoryStore(game), () => sockets, {
+      state: memoryState(),
+    });
+    const alice = await joinAttached(server, sockets, "Alice");
+    expect(alice.socket.deserializeAttachment()).toEqual({
+      clientId: alice.clientId,
+    });
+
+    await server.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = attachedSocket();
+    sockets.push(back);
+    server.connect(back);
+    await server.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        clientId: alice.clientId,
+      }),
+    );
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(back.deserializeAttachment()).toEqual({ clientId: alice.clientId });
+  });
+
+  it("preserves a rebound ClientId on the attachment across a later wake", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice", "1");
+    await first.disconnect(alice.socket);
+    sockets.splice(sockets.indexOf(alice.socket), 1);
+
+    const back = attachedSocket();
+    sockets.push(back);
+    first.connect(back);
+    await first.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+      }),
+    );
+    expect(back.deserializeAttachment()).toEqual({ clientId: alice.clientId });
+
+    const live: FakeSocket[] = [back];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+    await woken.disconnect(back);
+
+    const bob = attachedSocket();
+    live.push(bob);
+    woken.connect(bob);
+    await woken.receive(
+      bob,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Bob",
+      }),
+    );
+    expect(bob.received).toContainEqual({
+      t: "presence",
+      clients: [{ clientId: "phone-3", nickname: "Bob" }],
+    });
+    expect(bob.received).toContainEqual({ t: "seats", seats: [] });
+  });
+
+  it("rebinds a returning Client while another hibernated socket has not sent since the wake", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice", "1");
+    const bob = await joinAttached(first, sockets, "Bob", "2");
+    await first.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    // Durable Object wake: empty in-memory map. Alice's old socket is
+    // already gone (reload); Bob stays live and silent with his attachment.
+    const live: FakeSocket[] = [bob.socket];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+
+    const back = attachedSocket();
+    live.push(back);
+    woken.connect(back);
+    await woken.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        seat: "1",
+        clientId: alice.clientId,
+      }),
+    );
+
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+    expect(back.received).toContainEqual({
+      t: "presence",
+      clients: [
+        { clientId: alice.clientId, nickname: "Alice" },
+        { clientId: bob.clientId, nickname: "Bob" },
+      ],
+    });
+    expect(back.received).toContainEqual({
+      t: "seats",
+      seats: [
+        { clientId: alice.clientId, seat: "1" },
+        { clientId: bob.clientId, seat: "2" },
+      ],
+    });
+    expect(back.received).toContainEqual({
+      t: "state",
+      game,
+      pen: alice.clientId,
+    });
+  });
+
+  it("cleans presence, Seat and Pen when a hibernation-restored socket closes before sending", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice", "1");
+    const bob = await joinAttached(first, sockets, "Bob");
+    await first.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    const live: FakeSocket[] = [alice.socket, bob.socket];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+    await woken.disconnect(alice.socket);
+
+    expect(bob.socket.received).toContainEqual({
+      t: "presence",
+      clients: [{ clientId: bob.clientId, nickname: "Bob" }],
+    });
+    expect(bob.socket.received).toContainEqual({ t: "seats", seats: [] });
+    expect(bob.socket.received).toContainEqual({ t: "pen", holder: null });
+  });
+
+  it("refuses a rebind of a ClientId still held by a hibernation-restored attachment", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice");
+
+    const live: FakeSocket[] = [alice.socket];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+
+    const mallory = attachedSocket();
+    live.push(mallory);
+    const malloryId = woken.connect(mallory);
+    await woken.receive(
+      mallory,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Mallory",
+        clientId: alice.clientId,
+      }),
+    );
+
+    expect(mallory.received).toContainEqual({
+      t: "welcome",
+      clientId: malloryId,
+    });
+    expect(mallory.received).not.toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+  });
+
+  it("lets a returning Client rebind while another live socket is accepted but still unbound", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice");
+    await first.disconnect(alice.socket);
+
+    const live: FakeSocket[] = [];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+    const waiting = attachedSocket({ clientId: null });
+    live.push(waiting);
+
+    const back = attachedSocket();
+    live.push(back);
+    woken.connect(back);
+    await woken.receive(
+      back,
+      JSON.stringify({
+        t: "hello",
+        protocol: ROOM_PROTOCOL_VERSION,
+        nickname: "Alice",
+        clientId: alice.clientId,
+      }),
+    );
+
+    expect(back.received).toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+  });
+
+  it("refuses a rebind while a live socket has a malformed or absent attachment", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice");
+    await first.disconnect(alice.socket);
+
+    const live: FakeSocket[] = [];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+
+    const malformed = attachedSocket({ nope: true });
+    live.push(malformed);
+    const back = attachedSocket();
+    live.push(back);
+    woken.connect(back);
+    const hello = JSON.stringify({
+      t: "hello",
+      protocol: ROOM_PROTOCOL_VERSION,
+      nickname: "Alice",
+      clientId: alice.clientId,
+    });
+    await woken.receive(back, hello);
+    expect(back.received).not.toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+
+    live.splice(live.indexOf(malformed), 1);
+    const absent = attachedSocket(null);
+    live.push(absent);
+    await woken.receive(back, hello);
+    expect(back.received).not.toContainEqual({
+      t: "welcome",
+      clientId: alice.clientId,
+    });
+  });
+
+  it("keeps a restored socket on its attached ClientId when it sends after the wake", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice");
+    await first.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    const live: FakeSocket[] = [alice.socket];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+    await woken.receive(alice.socket, JSON.stringify({ t: "heartbeat" }));
+
+    const bob = await joinAttached(woken, live, "Bob");
+    expect(bob.clientId).toBe("phone-2");
+    expect(bob.socket.received).toContainEqual({
+      t: "state",
+      game,
+      pen: alice.clientId,
+    });
+  });
+
+  it("delivers a targeted Pen loss to a hibernation-restored holder that has not sent", async () => {
+    const store = memoryStore(game);
+    const state = memoryState();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, { state });
+    const alice = await joinAttached(first, sockets, "Alice");
+    const bob = await joinAttached(first, sockets, "Bob");
+    await first.receive(alice.socket, JSON.stringify({ t: "acquire" }));
+
+    const live: FakeSocket[] = [alice.socket, bob.socket];
+    const woken = restartedOver(store, state, live);
+    await woken.start();
+    await woken.receive(
+      bob.socket,
+      JSON.stringify({ t: "takeover", from: alice.clientId }),
+    );
+
+    expect(alice.socket.received).toContainEqual({
+      t: "pen-lost",
+      winner: bob.clientId,
+    });
+  });
+
+  it("clears socket attachments when the Room expires so a recreated Room cannot see an old ClientId", async () => {
+    let now = 0;
+    const store = memoryStore(game);
+    const state = memoryState();
+    const expiry = memoryExpiry();
+    const sockets: FakeSocket[] = [];
+    const first = new RoomServer(store, () => sockets, {
+      now: () => now,
+      expiry,
+      state,
+    });
+    await first.start();
+    const alice = await joinAttached(first, sockets, "Alice");
+    expect(alice.socket.deserializeAttachment()).toEqual({
+      clientId: alice.clientId,
+    });
+
+    now = ROOM_TTL_MS;
+    await first.expire();
+    expect(alice.socket.deserializeAttachment()).toBe(null);
   });
 });
 
