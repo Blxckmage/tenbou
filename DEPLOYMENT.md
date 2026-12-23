@@ -88,6 +88,19 @@ manual-only by design — PR CI keeps the mock-server E2E as its
 blocking suite. A solo smoke test on a real phone (open the URL,
 create a room, claim a seat) is a welcome extra, not a requirement.
 
+- **Message ordering:** `welcome` rides the first `hello` and precedes
+  that hello's own deliveries. A prior socket's disconnect broadcasts
+  (`presence`/`seats`, plus `pen` if it held the Pen) go to every live
+  socket, including one that has not helloed yet, so they may land
+  before `welcome` (#64) — assert welcome precedes that hello's error
+  with only those types allowed before it. The first socket on a fresh
+  Room has no prior disconnect and may assert first-message `welcome`.
+- **Iterating:** a full run spends ~3 of the 10/IP/hour room budget
+  (see Rate limiting below). While iterating, run a single test, e.g.
+  `nix develop --command bunx playwright test --config playwright.live.config.ts -g "protocol refusals"`,
+  from a `main`-equivalent tree (see CLAUDE.md, live gate target), and
+  run the full gate once.
+
 ## Notes
 
 - **Rate limiting:** 10 room creations per IP per hour (`429` after

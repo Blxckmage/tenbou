@@ -69,6 +69,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - **Vocabulary:** follow `GLOSSARY.md` (Client, Room, Seat, Pen, Nickname). Identity is the ClientId; a Nickname is a label only, never used for permissions or Seat attribution.
 - **E2E locally:** run inside the Nix shell — `nix develop --command bun run test:e2e`. Bare `bun run test:e2e` fails on NixOS (missing browser libraries). The Playwright config starts the dev server itself.
 - **Verify before done:** `bun run test`, `bun run build`, `bun run lint`.
+- **Effect-code traits:** coding-preference traits for the migrated Effect code live in `.agents/traits/` — read the relevant trait before changing Effect code in `src/data/`.
 - **Shipping:** work lands on `dev` first, then a PR to `main`. Deploy is manual (`bun run deploy:worker`) after merge — see `DEPLOYMENT.md`.
 - **Commits:** one issue per commit. Stage hunks explicitly and check `git diff --cached --stat` before committing, especially when several agents touched the tree.
 - **Protocol debugging:** go straight to a raw Bun WebSocket script against the deployed Worker. Local `wrangler dev` + Vite-proxy frame delivery is unreliable evidence. Welcome must ride the first `hello` — an open-time welcome never reaches a real Client (the live gate asserts this).
