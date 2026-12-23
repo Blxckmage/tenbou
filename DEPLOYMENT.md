@@ -15,7 +15,7 @@ deployments; the Worker answers CORS either way).
 > Renaming created a **new** Durable Object namespace, so Rooms alive at
 > redeploy time were lost (they expire after 12h regardless); the
 > `RATE_LIMIT` KV namespace id is unchanged and carried over. The old
-> `mochiten-rooms` worker remains deployed until deleted.
+> `mochiten-rooms` worker has since been deleted (#54).
 
 ## Prerequisites
 
