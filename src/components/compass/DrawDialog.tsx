@@ -5,6 +5,7 @@ import { useImmer } from "use-immer";
 
 import { type Game } from "../../../shared/game";
 import { nextWind } from "../../lib/hand";
+import { applyChombo } from "../../lib/score";
 import { replicate } from "../../lib/util";
 import { useDb } from "../../providers/DbProvider";
 import Button from "../Button";
@@ -93,31 +94,20 @@ export function DrawDialog({
         }),
       );
     } else {
-      const scores_ = game.scores.slice();
-      const winDealer = isSanma && settings.sanma === "bisection" ? 6000 : 4000;
-      const winNonDealer =
-        isSanma && settings.sanma === "bisection" ? 3000 : 2000;
-      const loseDealer =
-        isSanma && settings.sanma === "bisection" ? 12000 : 8000;
-      const loseNonDealer =
-        isSanma && settings.sanma === "bisection" ? 8000 : 6000;
-      for (const i of isSanma ? [0, 1, 2] : [0, 1, 2, 3]) {
-        const isOya = nextWind(bottomWind, i, isSanma) === "1";
-        if (i === violationPlayer) {
-          scores_[i] -= isOya ? loseDealer : loseNonDealer;
-        } else {
-          scores_[i] += isOya ? winDealer : winNonDealer;
-        }
-        if (game.riichi[i]) {
-          scores_[i] += 1000;
-        }
-      }
+      const transferred = applyChombo({
+        scores: game.scores,
+        riichi: game.riichi,
+        riichiSticks: game.riichiSticks,
+        bottomWind,
+        sanma: settings.sanma,
+        violationPlayer,
+      });
       await Effect.runPromise(
         db.setGame(gameId, {
           ...game,
-          scores: scores_,
-          riichi: replicate(false, isSanma ? 3 : 4),
-          riichiSticks: game.riichiSticks - game.riichi.filter((x) => x).length,
+          scores: transferred.scores,
+          riichi: transferred.riichi,
+          riichiSticks: transferred.riichiSticks,
         }),
       );
       onScoreUpdate(game.scores);
