@@ -1,2 +1,121 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme=dark] *:not([data-theme=light])));
+
+:root {
+  --bg: #f7f7f4;
+  --surface: #ffffff;
+  --rule: #111111;
+  --grid: #d9d9d2;
+  --text: #111111;
+  --muted: #4a4a46;
+  --accent: #0b3d91;
+  --accentInk: #ffffff;
+  --riichi: #c8102e;
+  --riichiInk: #ffffff;
+  --honba: #7a4f01;
+  --positive: #0f6b3a;
+  --danger: #a31515;
+  --disabled: #e6e6e1;
+  --disabledInk: #5f5f5a;
+  --ownSeat: #e8eef9;
+}
+
+[data-theme="dark"] {
+  --bg: #111315;
+  --surface: #272c31;
+  --rule: #e6e8eb;
+  --grid: #454c54;
+  --text: #f2f3f5;
+  --muted: #b3b9c0;
+  --accent: #8fb8ff;
+  --accentInk: #06122a;
+  --riichi: #ff7b81;
+  --riichiInk: #111315;
+  --honba: #e0b25a;
+  --positive: #5fd39a;
+  --danger: #ff9a8f;
+  --disabled: #1c2024;
+  --disabledInk: #a3aab2;
+  --ownSeat: #2f3b4d;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-rule: var(--rule);
+  --color-grid: var(--grid);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accentInk);
+  --color-riichi: var(--riichi);
+  --color-riichi-ink: var(--riichiInk);
+  --color-honba: var(--honba);
+  --color-positive: var(--positive);
+  --color-danger: var(--danger);
+  --color-disabled: var(--disabled);
+  --color-disabled-ink: var(--disabledInk);
+  --color-own-seat: var(--ownSeat);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-full: 0px;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+}
+
+.tabular-nums,
+.font-mono,
+code {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+[role="tab"],
+.interactive-tile {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
+}
+
+[data-theme="dark"] .github-corner {
+  filter: invert(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-count-anim,
+  .loading-spinner,
+  .loading-spinner * {
+    animation: none !important;
+  }
+
+  .loading-spinner animate {
+    display: none;
+  }
+}

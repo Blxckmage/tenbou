@@ -63,7 +63,7 @@ export function ShareRoomDialog({
     <CustomDialog title={t("compass.shareRoom")} onClose={onClose}>
       <div className="flex flex-col items-center justify-center gap-y-4">
         <p className="text-xl lg:text-2xl">{t("compass.roomCode")}</p>
-        <div className="font-mono text-7xl tracking-widest lg:text-8xl">
+        <div className="font-mono text-5xl tabular-nums lg:text-6xl">
           {code}
         </div>
         <Button onClick={handleCopyCode}>
@@ -73,7 +73,7 @@ export function ShareRoomDialog({
         <input
           readOnly
           value={link}
-          className="w-full rounded-xl bg-slate-300 p-2 text-center font-mono text-base dark:bg-sky-900"
+          className="h-12 w-full border border-rule bg-surface p-2 text-center font-mono text-base text-ink"
           onFocus={(e) => e.target.select()}
         />
         <Button onClick={handleCopyLink}>

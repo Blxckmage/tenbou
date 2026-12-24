@@ -32,11 +32,11 @@ export default ({ mode }: { mode: string }) =>
           short_name: "Tenbou",
           start_url: "/",
           display: "standalone",
-          background_color: "#111827",
+          background_color: "#f7f7f4",
           lang: "en",
           scope: "/",
           description: "Riichi Mahjong Game Tracker",
-          theme_color: "#111827",
+          theme_color: "#f7f7f4",
           icons: [
             { src: "riichi192.png", sizes: "192x192", type: "image/png" },
             { src: "riichi512.png", sizes: "512x512", type: "image/png" },

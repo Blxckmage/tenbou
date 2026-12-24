@@ -30,7 +30,7 @@ export default function HanFu({
         <div className="flex flex-col items-center justify-center gap-1 lg:gap-2">
           <p className="text-2xl lg:text-4xl">{t("common.han")}</p>
           <button
-            className="w-24 rounded-xl border border-gray-800 bg-slate-300 px-1 py-4 text-center text-2xl font-bold text-amber-700 shadow hover:bg-slate-400 lg:w-32 lg:px-2 lg:py-6 lg:text-4xl dark:bg-sky-900 dark:text-amber-500 hover:dark:bg-sky-800"
+            className="min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center text-2xl font-bold tabular-nums text-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
             onClick={() => setOpenSelectHan(true)}
           >
             {han === 6
@@ -116,7 +116,7 @@ export default function HanFu({
         <div className="flex flex-col items-center justify-center gap-1 lg:gap-2">
           <p className="text-2xl lg:text-4xl">{t("common.fu")}</p>
           <button
-            className="w-24 rounded-xl border border-gray-800 bg-slate-300 px-1 py-4 text-center text-2xl font-bold text-amber-700 shadow enabled:hover:bg-slate-400 lg:w-32 lg:px-2 lg:py-6 lg:text-4xl dark:bg-sky-900 dark:text-amber-500 enabled:hover:dark:bg-sky-800"
+            className="min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center text-2xl font-bold tabular-nums text-ink disabled:bg-disabled disabled:text-disabled-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
             disabled={han >= 5}
             onClick={() => setOpenSelectFu(true)}
           >
@@ -177,7 +177,7 @@ function Button({
         e.preventDefault();
         onClick();
       }}
-      className="flex w-32 flex-col items-center justify-center rounded-xl border border-gray-800 bg-slate-300 px-2 py-4 shadow hover:bg-slate-400 lg:w-36 lg:px-4 lg:py-4 dark:bg-sky-900 hover:dark:bg-sky-800"
+      className="flex min-h-12 w-32 flex-col items-center justify-center border border-rule bg-surface px-2 py-4 text-ink lg:w-36 lg:px-4 lg:py-4"
     >
       <span className="text-xl font-semibold lg:text-2xl">{children}</span>
     </button>

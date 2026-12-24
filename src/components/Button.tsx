@@ -5,24 +5,34 @@ export default function Button({
   active = false,
   disabled = false,
   small = false,
+  primary = false,
+  fullWidth = false,
   onClick,
   children,
+  className,
+  "aria-label": ariaLabel,
 }: {
   active?: boolean;
   disabled?: boolean;
   small?: boolean;
+  primary?: boolean;
+  fullWidth?: boolean;
   onClick?: () => void;
   children?: ReactNode;
+  className?: string;
+  "aria-label"?: string;
 }) {
   return (
     <button
+      aria-label={ariaLabel}
       className={clsx(
-        "rounded-xl border border-gray-800 p-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-        small ? "w-32 lg:w-80" : "w-52 lg:w-80",
-        "h-10 text-xl lg:h-14 lg:text-2xl",
-        active
-          ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-          : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+        "border border-rule p-1 text-ink disabled:border-grid disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+        fullWidth ? "w-full" : small ? "w-32 lg:w-80" : "w-52 lg:w-80",
+        className,
+        primary || fullWidth ? "min-h-12 text-xl lg:text-2xl" : "min-h-11 text-xl lg:min-h-12 lg:text-2xl",
+        active || primary
+          ? "bg-accent text-accent-ink"
+          : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { Transition } from "@headlessui/react";
-import clsx from "clsx";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { Trans, useTranslation } from "react-i18next";
@@ -79,11 +78,11 @@ export default function Calculator() {
   const game = db.useGame(locState.id, { enabled: locState.t === "transfer" });
 
   return (
-    <div className="min-h-screen bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
+    <div className="min-h-screen bg-bg text-ink">
       {locState.t === "transfer" ? (
         game == null ? (
           <div className="flex h-screen w-screen flex-col items-center justify-center">
-            <div className="h-24 w-24 fill-black dark:fill-white">
+            <div className="loading-spinner h-24 w-24 fill-ink">
               <BlocksShuffleThree />
             </div>
           </div>
@@ -108,11 +107,11 @@ export default function Calculator() {
         )
       ) : globalSettings == null ? (
         <div className="flex h-screen w-screen flex-col items-center justify-center">
-          <div className="h-24 w-24 fill-black dark:fill-white">
-            <BlocksShuffleThree />
+            <div className="loading-spinner h-24 w-24 fill-ink">
+              <BlocksShuffleThree />
+            </div>
           </div>
-        </div>
-      ) : globalSettings.ok ? (
+        ) : globalSettings.ok ? (
         <CalculatorWithGame
           locState={locState}
           globalSettings={globalSettings.value}
@@ -386,12 +385,16 @@ function CalculatorWithGame({
                     leaveTo="-translate-y-[200%]"
                   >
                     <button
-                      className="-my-3.5 flex scale-50 flex-row items-center justify-center rounded-xl bg-slate-200 p-2 text-black shadow lg:my-0 lg:scale-100 dark:bg-gray-900 dark:text-white"
+                      aria-label={t("calc.scoreCalculator")}
+                      className="flex min-h-11 min-w-11 flex-row items-center justify-center border border-rule bg-surface px-1 text-ink"
                       onClick={(e) => {
                         e.preventDefault();
+                        const reduceMotion = window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches;
                         handBuilderEl?.scrollIntoView({
                           block: "start",
-                          behavior: "smooth",
+                          behavior: reduceMotion ? "auto" : "smooth",
                         });
                       }}
                     >
@@ -438,7 +441,7 @@ function CalculatorWithGame({
       });
 
       return [intersectionObserver, resizeObserver];
-    }, [handBuilderEl, tileSelectEl, hand.tiles, hand.melds]);
+    }, [handBuilderEl, tileSelectEl, hand.tiles, hand.melds, t]);
   useEffect(() => {
     if (selectedTilesEl) {
       selectedTilesIntersectionObserver.observe(selectedTilesEl);
@@ -545,6 +548,7 @@ function CalculatorWithGame({
       <div className="h-screen w-full overflow-y-auto">
         <div className="fixed top-2 left-2 z-10 flex flex-col gap-y-2 lg:top-4 lg:left-4">
           <CircleButton
+            aria-label={t("common.back")}
             onClick={() => {
               if (locState.t === "transfer") {
                 goToCompass();
@@ -559,6 +563,7 @@ function CalculatorWithGame({
         <div className="fixed top-2 right-2 z-10 flex flex-col gap-y-2 lg:top-4 lg:right-8">
           {game == null && (
             <CircleButton
+              aria-label={t("home.settings")}
               onClick={() => {
                 setOpenedSettings(true);
               }}
@@ -567,6 +572,7 @@ function CalculatorWithGame({
             </CircleButton>
           )}
           <CircleButton
+            aria-label={t("home.preferHanAndFuInput")}
             onClick={() => {
               if (prefersQuick) {
                 setPrefersQuick(false);
@@ -580,13 +586,14 @@ function CalculatorWithGame({
         </div>
         {prefersQuick ? (
           <div className="invisible fixed right-2 bottom-2 z-10 flex flex-col gap-y-2 sm:visible lg:right-8 lg:bottom-4">
-            <JumpButton element={pointsCalculatorEl}>点</JumpButton>
-            <JumpButton element={fuReferenceEl}>符</JumpButton>
+            <JumpButton aria-label={t("calc.pointsCalculator")} element={pointsCalculatorEl}>点</JumpButton>
+            <JumpButton aria-label={t("calc.fuReference.$")} element={fuReferenceEl}>符</JumpButton>
           </div>
         ) : (
           <div className="invisible fixed right-2 bottom-2 z-10 flex flex-col gap-y-2 sm:visible lg:right-8 lg:bottom-4">
-            <JumpButton element={handBuilderEl}>牌</JumpButton>
+            <JumpButton aria-label={t("calc.scoreCalculator")} element={handBuilderEl}>牌</JumpButton>
             <JumpButton
+              aria-label={t("calc.points")}
               element={scoreResultEl}
               highlight={scoreResult?.agari != null}
             >
@@ -614,6 +621,22 @@ function CalculatorWithGame({
                 ref={setPointsCalculatorEl}
                 className="flex min-h-screen w-full flex-col justify-center px-4 py-4 lg:py-8"
               >
+                <div className="mb-4 w-full border border-rule bg-surface px-4 py-4">
+                  <PointsResult
+                    result={{
+                      ...hanFuScores,
+                      noYaku: false,
+                      isOya: hand.seatWind === "1",
+                      yakuman: 0,
+                      yaku: [],
+                      han,
+                      fu,
+                      pattern: null,
+                      name: null,
+                    }}
+                    pao={locState.t === "transfer" && locState.pao != null}
+                  />
+                </div>
                 <div className="flex flex-col items-center justify-center gap-y-2 lg:gap-y-4">
                   <h1 className="text-3xl lg:text-4xl">
                     {t("calc.pointsCalculator")}
@@ -682,41 +705,11 @@ function CalculatorWithGame({
                     onHanChange={setHan}
                     onFuChange={setFu}
                   />
-                  <PointsResult
-                    result={{
-                      ...hanFuScores,
-                      noYaku: false,
-                      isOya: hand.seatWind === "1",
-                      yakuman: 0,
-                      yaku: [],
-                      han,
-                      fu,
-                      pattern: null,
-                      name: null,
-                    }}
-                    pao={locState.t === "transfer" && locState.pao != null}
-                  />
-                  {locState.t === "transfer" && (
-                    <div className="container flex flex-col gap-y-2 lg:w-[50%] lg:gap-y-4">
-                      <button
-                        className={clsx(
-                          "rounded-xl border border-gray-800 py-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-                          "h-24 text-2xl",
-                          "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800",
-                        )}
-                        onClick={() => {
-                          void transferScores(hanFuScores);
-                        }}
-                      >
-                        {t("calc.transferPoints")}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
               <div
                 ref={setFuReferenceEl}
-                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 bg-slate-300 p-2 dark:bg-sky-900"
+                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 border-t border-rule bg-surface p-2"
               >
                 <h1 className="text-3xl lg:text-4xl">
                   {t("calc.fuReference.$")}
@@ -788,6 +781,21 @@ function CalculatorWithGame({
           ) : (
             <>
               <div
+                ref={setScoreResultEl}
+                className="flex w-full flex-col justify-center border-b border-rule bg-surface px-4 py-4"
+              >
+                <ScoreResult
+                  tileCount={tileCount}
+                  result={scoreResult}
+                  transferButton={locState.t === "transfer"}
+                  onTransferClick={() => {
+                    if (scoreResult?.agari != null) {
+                      void transferScores(scoreResult);
+                    }
+                  }}
+                />
+              </div>
+              <div
                 ref={setHandBuilderEl}
                 className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 px-2 py-2"
               >
@@ -803,7 +811,7 @@ function CalculatorWithGame({
                         updateAction(null);
                         updateHand(initialHand);
                       }}
-                      className="text-red-600 hover:text-red-700 dark:text-red-700 dark:hover:text-red-800"
+                      className="min-h-11 min-w-11 px-2 text-danger"
                     >
                       {t("common.clear")}
                     </button>
@@ -1370,22 +1378,36 @@ function CalculatorWithGame({
                   )}
                 </VerticalRow>
               </div>
-              <div
-                ref={setScoreResultEl}
-                className="flex min-h-screen w-full flex-col justify-center bg-slate-300 px-4 py-4 lg:py-8 dark:bg-sky-900"
-              >
-                <ScoreResult
-                  tileCount={tileCount}
-                  result={scoreResult}
-                  transferButton={locState.t === "transfer"}
-                  onTransferClick={() => {
-                    if (scoreResult?.agari != null) {
-                      void transferScores(scoreResult);
-                    }
-                  }}
-                />
-              </div>
             </>
+          )}
+        </div>
+        <div className="sticky bottom-0 flex w-full items-center justify-between gap-2 border-t border-rule bg-surface px-4 py-2">
+          <Button
+            onClick={() => {
+              if (locState.t === "transfer") {
+                goToCompass();
+              } else {
+                void navigate("/", { replace: true });
+              }
+            }}
+          >
+            {t("common.back")}
+          </Button>
+          {locState.t === "transfer" && (
+            <Button
+              primary
+              onClick={() => {
+                if (prefersQuick) {
+                  void transferScores(hanFuScores);
+                } else if (scoreResult?.agari != null) {
+                  void transferScores(scoreResult);
+                }
+              }}
+            >
+              {prefersQuick
+                ? t("calc.transferPoints")
+                : t("calc.transferCalculatedScore")}
+            </Button>
           )}
         </div>
       </div>

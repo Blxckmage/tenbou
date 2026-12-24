@@ -33,7 +33,10 @@ export default function PreferencesDialog({
               </span>
             }
           >
+            <div className="grid w-full grid-cols-2">
             <Button
+              fullWidth
+              className="border-r-0"
               active={theme === "light"}
               onClick={() => {
                 if (theme === "light") setTheme(null);
@@ -44,6 +47,7 @@ export default function PreferencesDialog({
               {t("common.light")}
             </Button>
             <Button
+              fullWidth
               active={theme === "dark"}
               onClick={() => {
                 if (theme === "dark") setTheme(null);
@@ -53,6 +57,7 @@ export default function PreferencesDialog({
             >
               {t("common.dark")}
             </Button>
+            </div>
           </SettingRow>
           <SettingRow
             name={t("settings.language.$")}
@@ -62,7 +67,10 @@ export default function PreferencesDialog({
               </span>
             }
           >
+            <div className="grid w-full grid-cols-2">
             <Button
+              fullWidth
+              className="border-r-0"
               active={language === "en" || language == null}
               onClick={() => {
                 setLanguage("en");
@@ -72,6 +80,7 @@ export default function PreferencesDialog({
               English
             </Button>
             <Button
+              fullWidth
               active={language === "weeb"}
               onClick={() => {
                 setLanguage("weeb");
@@ -80,6 +89,7 @@ export default function PreferencesDialog({
             >
               English (Japanese)
             </Button>
+            </div>
             {/* <Button
               active={language === "ja"}
               onClick={() => {
@@ -98,18 +108,23 @@ export default function PreferencesDialog({
               </span>
             }
           >
+            <div className="grid w-full grid-cols-2">
             <Button
+              fullWidth
+              className="border-r-0"
               active={showTileName === "true"}
               onClick={() => setShowTileName("true")}
             >
               {t("settings.common.show")}
             </Button>
             <Button
+              fullWidth
               active={showTileName !== "true"}
               onClick={() => setShowTileName("false")}
             >
               {t("settings.common.hide")}
             </Button>
+            </div>
           </SettingRow>
           <SettingRow
             name={t("settings.brightTiles.$")}
@@ -119,18 +134,23 @@ export default function PreferencesDialog({
               </span>
             }
           >
+            <div className="grid w-full grid-cols-2">
             <Button
+              fullWidth
+              className="border-r-0"
               active={brightTiles === "true"}
               onClick={() => setBrightTiles("true")}
             >
               {t("settings.common.enable")}
             </Button>
             <Button
+              fullWidth
               active={brightTiles !== "true"}
               onClick={() => setBrightTiles("false")}
             >
               {t("settings.common.disable")}
             </Button>
+            </div>
           </SettingRow>
         </div>
         <div className="flex flex-col items-center justify-center gap-y-2">
@@ -166,7 +186,7 @@ function SettingRow({
     <div
       className={clsx(
         "flex flex-row flex-wrap items-center justify-center gap-2 lg:flex-nowrap",
-        !last && "border-b-2 border-dashed border-gray-800 pb-2",
+        !last && "border-b border-rule pb-2",
       )}
     >
       <div className="flex w-60 flex-row items-center justify-between gap-2 lg:w-[20rem]">
@@ -183,10 +203,11 @@ function SettingRow({
         </span>
         <HelpButton
           highlight={helpOpened}
+          label={name}
           onClick={() => setHelpOpened(!helpOpened)}
         />
       </div>
-      <div className="flex w-56 flex-row flex-wrap items-start justify-center gap-2 md:w-108 lg:w-164">
+      <div className="flex w-full min-w-56 flex-row flex-wrap items-start justify-center gap-0 md:w-108 lg:w-164">
         {children}
       </div>
       {helpOpened && (
@@ -200,18 +221,21 @@ function SettingRow({
 
 function HelpButton({
   highlight,
+  label,
   onClick,
 }: {
   highlight?: boolean;
+  label: string;
   onClick?: () => void;
 }) {
   return (
     <button
+      aria-label={label}
       className={clsx(
-        "rounded-full border border-gray-800 p-1 disabled:bg-gray-300 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
+        "min-h-11 min-w-11 border border-rule p-1 text-ink disabled:bg-disabled disabled:text-disabled-ink",
         highlight
-          ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-          : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+          ? "bg-accent text-accent-ink"
+          : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

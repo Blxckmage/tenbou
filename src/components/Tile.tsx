@@ -32,12 +32,12 @@ export default function Tile({
             ? "h-6 min-h-6 w-8 lg:h-12 lg:min-h-12 lg:w-16"
             : "h-8 w-6 min-w-6 lg:h-16 lg:w-12 lg:min-w-12",
           color === "red"
-            ? "text-red-600 dark:text-red-700"
+            ? "text-danger"
             : color === "green"
-              ? "text-green-700 dark:text-green-800"
+              ? "text-positive"
               : color === "blue"
-                ? "text-blue-800 dark:text-blue-900"
-                : "",
+                ? "text-accent"
+                : "text-ink",
         )}
       >
         {text}
@@ -62,8 +62,9 @@ export default function Tile({
     >
       <img
         src={file}
+        alt=""
         className={clsx(
-          "rounded-xl object-contain p-2",
+          "object-contain p-1",
           small
             ? rotate
               ? "h-14 w-16 rotate-90"
@@ -74,7 +75,7 @@ export default function Tile({
         )}
       ></img>
       {showTileName === "true" && (
-        <div className="absolute top-0 right-0 m-1 text-sm font-extrabold text-white [-webkit-text-stroke:1px_black] text-shadow-black text-shadow-sm">
+        <div className="absolute top-0 right-0 m-1 text-sm font-extrabold text-ink">
           {label}
         </div>
       )}
@@ -84,6 +85,6 @@ export default function Tile({
 
 export function Placeholder() {
   return (
-    <div className="h-16 w-12 min-w-12 rounded-xl border-2 border-dashed border-black p-2 lg:h-20 lg:w-15 lg:min-w-15 dark:border-white"></div>
+    <div className="h-16 w-12 min-w-12 border border-dashed border-grid p-2 lg:h-20 lg:w-15 lg:min-w-15"></div>
   );
 }

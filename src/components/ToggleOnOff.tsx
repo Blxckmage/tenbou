@@ -17,15 +17,15 @@ export default function ToggleOnOff({
   onToggle?: (toggled: boolean) => void;
 }) {
   return (
-    <div className="flex h-10 w-52 flex-row text-xl lg:h-14 lg:w-80 lg:text-2xl">
+    <div className="flex min-h-12 w-52 flex-row text-xl lg:w-80 lg:text-2xl">
       {forced ? (
         <button
           disabled
           className={clsx(
-            "flex w-full items-center justify-center rounded-xl border border-gray-800 p-1 shadow lg:p-2",
+            "flex w-full items-center justify-center border border-rule p-1 lg:p-2",
             toggled
-              ? "bg-amber-500 dark:bg-amber-700"
-              : "bg-gray-300 dark:bg-gray-800 dark:text-gray-600",
+              ? "bg-accent text-accent-ink"
+              : "bg-disabled text-disabled-ink",
           )}
         >
           {children}
@@ -33,12 +33,12 @@ export default function ToggleOnOff({
       ) : (
         <button
           className={clsx(
-            "flex w-full items-center justify-center rounded-xl border border-gray-800 p-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
+            "flex min-h-12 w-full items-center justify-center border border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
             !toggled && incompatible
-              ? "bg-gray-200 hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600"
+              ? "bg-disabled text-disabled-ink"
               : toggled
-                ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-                : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+                ? "bg-accent text-accent-ink"
+                : "bg-surface text-ink",
           )}
           disabled={disabled}
           onClick={

@@ -94,7 +94,7 @@ export function ScoreUpdateDialog({
               ref={scoreDeltaInputRef}
               type="text"
               inputMode="numeric"
-              className="h-10 w-52 rounded-xl bg-slate-300 p-1 text-center text-2xl font-bold text-amber-700 lg:h-14 lg:w-80 lg:text-4xl dark:bg-sky-900 dark:text-amber-500"
+              className="h-12 w-52 border border-rule bg-surface p-1 text-center text-2xl font-bold tabular-nums text-ink lg:h-14 lg:w-80 lg:text-4xl"
               value={scoreUpdateDelta}
               onChange={(e) => {
                 const n = Number(e.target.value.match(/^\d+/)?.[0] ?? 0);

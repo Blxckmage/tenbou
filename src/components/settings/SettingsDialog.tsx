@@ -618,7 +618,7 @@ function SettingRow({
     <div
       className={clsx(
         "flex flex-row flex-wrap items-center justify-center gap-2 lg:flex-nowrap",
-        !last && "border-b-2 border-dashed border-gray-800 pb-2",
+        !last && "border-b border-rule pb-2",
       )}
     >
       <div className="flex w-60 flex-row items-center justify-between gap-2 lg:w-[20rem]">
@@ -638,7 +638,7 @@ function SettingRow({
           onClick={() => setHelpOpened(!helpOpened)}
         />
       </div>
-      <div className="flex w-56 flex-row flex-wrap items-start justify-center gap-2 md:w-108 lg:w-164">
+      <div className="flex w-56 flex-row flex-wrap items-start justify-center gap-0 md:w-108 lg:w-164">
         {children}
       </div>
       {helpOpened && (
@@ -657,13 +657,15 @@ function HelpButton({
   highlight?: boolean;
   onClick?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <button
+      aria-label={t("home.settings")}
       className={clsx(
-        "rounded-full border border-gray-800 p-1 disabled:bg-gray-300 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
+        "min-h-11 min-w-11 border border-rule p-1 text-ink disabled:bg-disabled disabled:text-disabled-ink",
         highlight
-          ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-          : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+          ? "bg-accent text-accent-ink"
+          : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

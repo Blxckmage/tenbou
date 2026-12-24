@@ -20,12 +20,12 @@ export default function PointsResult({
         <div className="text-4xl italic">{t("calc.noYaku")}</div>
       ) : null}
       <div className="flex flex-row items-end gap-x-2">
-        <span className="text-6xl">
+        <span className="text-[32px] font-bold tabular-nums text-ink">
           <H>{result.points.total}</H>
         </span>
         <span className="text-2xl">{t("calc.points")}</span>
       </div>
-      <div className="text-center text-2xl">
+      <div className="text-center text-2xl text-muted">
         {t("calc.pointsToTake")}: <TakeText result={result} pao={pao} />
       </div>
     </div>

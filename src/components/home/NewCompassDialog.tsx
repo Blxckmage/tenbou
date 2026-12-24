@@ -96,7 +96,7 @@ export function NewCompassDialog({
             key="scoreInput"
             type="text"
             inputMode="numeric"
-            className="h-10 w-52 rounded-xl bg-slate-300 p-1 text-center text-2xl font-bold text-amber-700 lg:h-14 lg:w-80 lg:text-4xl dark:bg-sky-900 dark:text-amber-500"
+            className="h-12 w-52 border border-rule bg-surface p-1 text-center text-2xl font-bold tabular-nums text-ink lg:h-14 lg:w-80 lg:text-4xl"
             value={newCompassInitialScore}
             onChange={(e) => {
               const n = Number(e.target.value.match(/^\d+/)?.[0] ?? 0);
@@ -112,7 +112,7 @@ export function NewCompassDialog({
                 value={nickname ?? ""}
                 maxLength={32}
                 placeholder={t("home.nicknamePlaceholder")}
-                className="h-10 w-52 rounded-xl bg-slate-300 p-1 text-center text-xl lg:h-14 lg:w-80 dark:bg-sky-900"
+                className="h-12 w-52 border border-rule bg-surface p-1 text-center text-xl text-ink lg:h-14 lg:w-80"
                 onChange={(e) => setNickname(e.target.value || null)}
               />
             </label>
@@ -127,10 +127,10 @@ export function NewCompassDialog({
             />
           </div>
           <ToggleOnOff
-            toggled={useFourWayCompass !== "false"}
+            toggled={useFourWayCompass === "true"}
             onToggle={() =>
               setUseFourWayCompass(
-                useFourWayCompass === "false" ? "true" : "false",
+                useFourWayCompass === "true" ? "false" : "true",
               )
             }
           >
@@ -170,7 +170,7 @@ export function NewCompassDialog({
           )}
         </form>
         {creationFailed && (
-          <div className="text-red-500">{t("home.createRoomFailed")}</div>
+          <div className="text-danger">{t("home.createRoomFailed")}</div>
         )}
         <Button
           onClick={() => {

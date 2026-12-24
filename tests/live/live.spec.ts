@@ -83,11 +83,11 @@ async function riichiMutationSyncs(
   await holder.keyboard.press('Escape');
   await expect(holder.locator('text=Share Room')).toBeHidden();
   await holder.locator('button:has-text("Riichi")').first().click();
-  await expect(holder.locator('button.bg-amber-500')).toHaveCount(1, {
+  await expect(holder.locator('button[aria-pressed="true"][data-riichi="true"]')).toHaveCount(1, {
     timeout: SYNC_TIMEOUT,
   });
   for (const viewer of viewers) {
-    await expect(viewer.locator('button.bg-amber-500')).toHaveCount(1, {
+    await expect(viewer.locator('button[aria-pressed="true"][data-riichi="true"]')).toHaveCount(1, {
       timeout: SYNC_TIMEOUT,
     });
     await expect(viewer.locator(`text=${expectedScoreAfter}`).first()).toBeVisible({

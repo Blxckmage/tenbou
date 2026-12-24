@@ -36,11 +36,12 @@ export default function Reference() {
   const [tabsEl, setTabsEl] = useState<Element | null>(null);
 
   return (
-    <div className="min-h-screen bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
+    <div className="min-h-screen bg-bg text-ink">
       <div className="flex flex-row justify-center">
         <div className="h-screen w-full overflow-y-auto">
           <div className="fixed top-2 left-2 z-10 flex flex-col gap-y-2 lg:top-4 lg:left-4">
             <CircleButton
+              aria-label={t("common.back")}
               onClick={() => {
                 void navigate("/", { replace: true });
               }}
@@ -49,7 +50,7 @@ export default function Reference() {
             </CircleButton>
           </div>
           <div className="invisible fixed right-2 bottom-2 z-10 flex flex-col gap-y-2 sm:visible lg:right-8 lg:bottom-4">
-            <JumpButton element={tabsEl}>
+            <JumpButton aria-label={t("reference.reference")} element={tabsEl}>
               <HiArrowUp />
             </JumpButton>
           </div>
@@ -57,7 +58,8 @@ export default function Reference() {
             ref={setTabsEl}
             className="flex w-full flex-col items-center justify-center gap-y-2"
           >
-            <div className="flex w-full flex-col items-center justify-center gap-y-2 px-2 py-2">
+            <div className="flex w-full flex-row items-center gap-4 border-b border-rule px-4 py-2">
+              <div className="h-11 w-11" />
               <h1 className="text-2xl lg:text-4xl">
                 {t("reference.reference")}
               </h1>
@@ -71,12 +73,12 @@ export default function Reference() {
               }}
               as={Fragment}
             >
-              <TabList className="mb-2 flex flex-row flex-wrap items-center justify-center gap-2">
+              <TabList className="mb-2 flex w-full flex-row items-stretch justify-center border-b border-rule">
                 <StyledTab>{t("reference.tiles")}</StyledTab>
                 <StyledTab>{t("reference.yakuList")}</StyledTab>
                 <StyledTab>{t("reference.scoringTable")}</StyledTab>
               </TabList>
-              <TabPanels className="flex min-h-screen w-full flex-col justify-center bg-slate-300 px-2 py-4 lg:py-8 dark:bg-sky-900">
+              <TabPanels className="flex min-h-screen w-full flex-col justify-center bg-bg px-2 py-4 lg:py-8">
                 <TabPanel>
                   <TileReference />
                 </TabPanel>
@@ -100,11 +102,10 @@ function StyledTab({ children }: { children: ReactNode }) {
     <Tab
       className={({ selected }) =>
         clsx(
-          "rounded-xl border border-gray-800 p-1 shadow lg:p-2",
-          "h-10 w-52 text-xl lg:h-14 lg:w-80 lg:text-2xl",
+          "min-h-11 flex-1 border-b-2 px-2 py-2 text-xl lg:text-2xl",
           selected
-            ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-            : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+            ? "border-accent bg-surface text-ink"
+            : "border-transparent bg-bg text-muted",
         )
       }
     >
@@ -152,29 +153,29 @@ function LabeledTiles({
   tiles: [TileCode, string][];
 }) {
   return suited ? (
-    <div className="flex flex-row flex-wrap items-center justify-center gap-x-1 lg:gap-x-2">
-      <div className="flex flex-row flex-wrap items-center justify-center gap-x-1 lg:gap-x-2">
+    <div className="flex flex-row flex-wrap items-center justify-center gap-0 border border-grid">
+      <div className="flex flex-row flex-wrap items-center justify-center gap-0">
         {tiles.slice(0, 5).map((t, i) => (
-          <div key={i} className="flex flex-col items-center justify-center">
-            <span className="text-base lg:text-lg">{t[1]}</span>
+          <div key={i} className="flex flex-col items-center justify-center border border-grid bg-surface p-1">
+            <span className="text-base text-ink lg:text-lg">{t[1]}</span>
             <TileButton tile={t[0]} forced />
           </div>
         ))}
       </div>
-      <div className="flex flex-row flex-wrap items-center justify-center gap-x-1 lg:gap-x-2">
+      <div className="flex flex-row flex-wrap items-center justify-center gap-0">
         {tiles.slice(5).map((t, i) => (
-          <div key={i} className="flex flex-col items-center justify-center">
-            <span className="text-base lg:text-lg">{t[1]}</span>
+          <div key={i} className="flex flex-col items-center justify-center border border-grid bg-surface p-1">
+            <span className="text-base text-ink lg:text-lg">{t[1]}</span>
             <TileButton tile={t[0]} forced />
           </div>
         ))}
       </div>
     </div>
   ) : (
-    <div className="flex flex-row flex-wrap items-center justify-center gap-x-1 lg:gap-x-2">
+    <div className="flex flex-row flex-wrap items-center justify-center gap-0 border border-grid">
       {tiles.map((t, i) => (
-        <div key={i} className="flex flex-col items-center justify-center">
-          <span className="text-base lg:text-lg">{t[1]}</span>
+        <div key={i} className="flex flex-col items-center justify-center border border-grid bg-surface p-1">
+          <span className="text-base text-ink lg:text-lg">{t[1]}</span>
           <TileButton tile={t[0]} forced />
         </div>
       ))}
@@ -245,7 +246,7 @@ function YakuReference() {
 function YakuItem({ yaku }: { yaku: Omit<Yaku, "id"> }) {
   const { t } = useTranslation();
   return (
-    <div className="w-full rounded bg-slate-200 p-2 shadow lg:p-4 dark:bg-gray-900">
+    <div className="w-full border-b border-rule bg-surface p-2 lg:p-4">
       <div className="flex w-full flex-row items-center justify-between">
         {yaku.yakuman ? (
           <span className="text-base lg:text-xl">
@@ -287,12 +288,12 @@ function YakuItem({ yaku }: { yaku: Omit<Yaku, "id"> }) {
             <H>
               <span className="flex flex-row items-center justify-center gap-x-2 text-sm lg:text-base">
                 {yaku.basic && (
-                  <span className="rounded bg-slate-300 p-0.5 shadow lg:p-1 dark:bg-sky-900">
+                  <span className="border border-grid bg-surface p-0.5 lg:p-1">
                     {t("reference.easy")}
                   </span>
                 )}
                 {yaku.type === "local" && (
-                  <span className="rounded bg-slate-300 p-0.5 shadow lg:p-1 dark:bg-sky-900">
+                  <span className="border border-grid bg-surface p-0.5 lg:p-1">
                     {t("reference.local")}
                   </span>
                 )}
@@ -325,7 +326,7 @@ function ScoreReference() {
   return (
     <div className="flex flex-col items-center justify-center gap-2">
       <div className="flex flex-row flex-wrap items-center justify-center gap-4 lg:gap-6">
-        <div className="flex h-40 w-40 flex-col items-center justify-center gap-2 rounded bg-slate-200 p-0.5 shadow lg:h-48 lg:w-48 lg:gap-4 dark:bg-gray-900">
+        <div className="flex h-40 w-40 flex-col items-center justify-center gap-2 border border-rule bg-surface p-0.5 tabular-nums lg:h-48 lg:w-48 lg:gap-4">
           <span className="text-lg font-semibold">
             <H>{t("reference.legend")}</H>
           </span>
@@ -350,7 +351,7 @@ function ScoreReference() {
                 {t("reference.winloss")}
               </span>
             </div>
-            <div className="absolute h-full w-0 border border-gray-800"></div>
+            <div className="absolute h-full w-0 border border-rule"></div>
             <div className="flex w-full flex-row items-center justify-center">
               <span className="flex w-1/2 flex-row items-center justify-center">
                 {t("common.ron")}
@@ -722,7 +723,7 @@ function ScoreCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex h-28 w-28 flex-col items-center justify-center gap-1 rounded bg-slate-200 p-0.5 shadow lg:h-32 lg:w-32 lg:gap-3 dark:bg-gray-900">
+    <div className="flex h-28 w-28 flex-col items-center justify-center gap-1 border border-grid bg-surface p-0.5 tabular-nums lg:h-32 lg:w-32 lg:gap-3">
       <span className="text-lg font-semibold xl:text-xl">{title}</span>
       <div className="relative flex w-full flex-col items-center justify-center gap-0.5 text-sm lg:gap-1 lg:text-lg">
         <div className="flex w-full flex-row items-center justify-center">
@@ -739,7 +740,7 @@ function ScoreCard({
             {noTsumo ? "--" : points.tsumoAsKo}
           </span>
         </div>
-        <div className="absolute h-full w-0 border border-gray-800"></div>
+        <div className="absolute h-full w-0 border border-rule"></div>
         <div className="flex w-full flex-row items-center justify-center">
           <span
             className="flex w-1/2 flex-row items-center justify-center"

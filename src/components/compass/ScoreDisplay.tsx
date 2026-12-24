@@ -13,6 +13,7 @@ export default function ScoreDisplay({
   isSanma,
   vertical = false,
   riichi = false,
+  ownSeat = false,
   onScoreClick,
   onTileClick,
   onRiichiClick,
@@ -24,12 +25,16 @@ export default function ScoreDisplay({
   isSanma: boolean;
   vertical?: boolean;
   riichi?: boolean;
+  ownSeat?: boolean;
   onScoreClick?: () => void;
   onTileClick?: () => void;
   onRiichiClick?: () => void;
   playerLabel?: string;
 }) {
   const { t } = useTranslation();
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [animDone, setAnimDone] = useState(false);
   useEffect(() => {
     if (oldScore !== score) {
@@ -49,26 +54,30 @@ export default function ScoreDisplay({
         [3, 7, 11],
         [4, 8, 12],
       ][Number(seatWind) - 1];
+  const showFinal = reduceMotion || animDone || oldScore === score;
   return (
     <div
       className={clsx(
         vertical
           ? "flex h-full w-31 flex-row-reverse lg:w-45"
-          : "flex h-31 w-full flex-col lg:h-45",
+          : "flex min-h-[76px] w-full flex-row items-stretch",
         "items-center justify-center gap-1",
+        ownSeat && !vertical ? "border-l-[3px] border-accent bg-own-seat" : "",
       )}
     >
-      <div className="justify-centers flex flex-row items-center gap-x-2">
+      <div className={clsx("flex items-center gap-x-2", vertical ? "flex-row" : "h-full")}>
         <button
           onClick={onRiichiClick}
+          aria-pressed={riichi}
+          data-riichi={riichi ? "true" : "false"}
           className={clsx(
-            "rounded-xl border border-gray-800 text-center text-sm shadow md:text-lg lg:text-2xl",
+            "border border-rule text-center text-sm md:text-lg lg:text-2xl",
             vertical
-              ? "h-40 w-9 px-1.5 py-8 lg:h-80 lg:w-14"
-              : "h-9 w-40 px-8 py-1.5 lg:h-14 lg:w-80",
+              ? "h-40 min-h-16 w-12 px-1.5 py-8 lg:h-80 lg:w-14"
+              : "h-full min-h-16 min-w-16 px-4 py-1.5",
             riichi
-              ? "bg-amber-500 enabled:hover:bg-amber-600 dark:bg-amber-700 dark:enabled:hover:bg-amber-800"
-              : "bg-gray-50 enabled:hover:bg-gray-200 dark:bg-gray-500 dark:enabled:hover:bg-gray-600",
+              ? "bg-riichi text-riichi-ink"
+              : "bg-surface text-muted",
           )}
         >
           <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
@@ -76,7 +85,7 @@ export default function ScoreDisplay({
           </span>
         </button>
         {playerLabel && (
-          <div className="rounded bg-slate-300 p-0.5 shadow lg:p-1 dark:bg-sky-900">
+          <div className="border border-grid bg-surface p-0.5 lg:p-1">
             <H>{playerLabel}</H>
           </div>
         )}
@@ -85,8 +94,9 @@ export default function ScoreDisplay({
         className={clsx(
           vertical
             ? "flex h-full w-fit flex-col p-1.5 lg:px-4 lg:py-2"
-            : "flex h-fit w-full flex-row p-1.5 lg:px-2 lg:py-4",
-          "items-center justify-between rounded-xl bg-slate-300 shadow dark:bg-sky-900",
+            : "flex min-h-[76px] w-full flex-row border-b border-rule p-1.5 lg:px-2 lg:py-2",
+          "items-center justify-between bg-surface",
+          ownSeat && !vertical ? "bg-own-seat" : "",
         )}
       >
         <span
@@ -99,7 +109,7 @@ export default function ScoreDisplay({
                 ? "h-5 w-12 [writing-mode:vertical-rl] lg:w-20"
                 : "h-12 w-5 lg:h-20",
             isSanma ? "lg:text-sm" : "lg:text-lg",
-            "text-center text-xs font-semibold text-slate-900 dark:text-slate-400",
+            "text-center text-xs font-semibold tabular-nums text-muted",
           )}
         >
           {dices.map((x, i, a) => (
@@ -111,13 +121,13 @@ export default function ScoreDisplay({
         </span>
         <button
           className={clsx(
-            "text-4xl font-bold lg:text-6xl",
-            vertical ? "h-52 w-12 lg:w-20" : "h-12 w-52 lg:h-20",
+            "text-[30px] font-bold tabular-nums text-ink",
+            vertical ? "h-52 w-12 lg:w-20" : "min-h-12 w-52 lg:h-16",
           )}
           onClick={onScoreClick}
         >
           <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
-            {animDone || oldScore === score ? (
+            {showFinal ? (
               <H>{score}</H>
             ) : oldScore > score ? (
               <H.Red>
@@ -151,6 +161,7 @@ export default function ScoreDisplay({
           <TileButton
             onClick={onTileClick}
             red={seatWind === "1"}
+            size={56}
             tile={`${seatWind}z`}
           ></TileButton>
         </div>
@@ -189,5 +200,5 @@ function AnimatedIncrement({
   };
   // oxlint-disable-next-line react/refs
   window.requestAnimationFrame(step);
-  return <span>{value}</span>;
+  return <span className="score-count-anim">{value}</span>;
 }
