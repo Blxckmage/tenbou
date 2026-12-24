@@ -40,7 +40,6 @@ import {
   calculate,
   type CalculatedPoints,
   calculateHanFu,
-  ceil100,
   type Hand,
   makeScore,
   nextWind,
@@ -48,8 +47,8 @@ import {
   sortTiles,
   type TileCode,
 } from "../lib/hand";
+import { applyScoreTransfer } from "../lib/score";
 import { type CalculatorState, type CompassState } from "../lib/states";
-import { replicate } from "../lib/util";
 import { useDb } from "../providers/DbProvider";
 
 export default function Calculator() {
@@ -492,57 +491,25 @@ function CalculatorWithGame({
       riichi,
       riichiSticks,
     } = game;
-    const honba = isSanma ? 200 : 300;
-    const playerIxes = isSanma ? [0, 1, 2] : [0, 1, 2, 3];
     const roundCap = isSanma ? 3 : 4;
     const isOya = locState.seatWind === "1";
-
-    const scores_ = scores.slice(0);
-    scores_[locState.winner] += calcPoints.points.total;
-    if (locState.scoreRepeatSticks && riichiSticks) {
-      scores_[locState.winner] += 1000 * riichiSticks;
-    }
-    if (locState.scoreRepeatSticks) {
-      scores_[locState.winner] += repeats * honba;
-    }
-
-    // This is technically exhaustive, TS just can't recognize the two values are the same.
-    if (locState.agari === "ron" && calcPoints.agari === "ron") {
-      if (locState.pao == null) {
-        const deltas = isOya ? calcPoints.points.oya : calcPoints.points.ko;
-        scores_[locState.dealtInPlayer] -= deltas.ron;
-        if (locState.scoreRepeatSticks) {
-          scores_[locState.dealtInPlayer] -= repeats * honba;
-        }
-      } else {
-        const delta = ceil100(calcPoints.points.total / 2);
-        scores_[locState.dealtInPlayer] -= delta;
-        scores_[locState.pao] -= delta;
-        if (locState.scoreRepeatSticks) {
-          scores_[locState.dealtInPlayer] -= repeats * honba;
-        }
-      }
-    } else if (locState.agari === "tsumo" && calcPoints.agari === "tsumo") {
-      if (locState.pao == null) {
-        for (const loser of playerIxes.filter((i) => i !== locState.winner)) {
-          const delta = isOya
-            ? calcPoints.points.oya.ko
-            : nextWind(bottomWind, loser, isSanma) === "1"
-              ? calcPoints.points.ko.oya
-              : calcPoints.points.ko.ko;
-          scores_[loser] -= delta;
-          if (locState.scoreRepeatSticks) {
-            scores_[loser] -= repeats * 100;
-          }
-        }
-      } else {
-        const delta = calcPoints.points.total;
-        scores_[locState.pao] -= delta;
-        if (locState.scoreRepeatSticks) {
-          scores_[locState.pao] -= repeats * honba;
-        }
-      }
-    }
+    const transferred = applyScoreTransfer({
+      scores,
+      riichi,
+      riichiSticks,
+      repeats,
+      bottomWind,
+      isSanma,
+      winner: locState.winner,
+      isOya,
+      pao: locState.pao,
+      scoreRiichiSticks: locState.scoreRiichiSticks,
+      scoreRepeatSticks: locState.scoreRepeatSticks,
+      points: calcPoints,
+      ...(locState.agari === "ron"
+        ? { agari: "ron", dealtInPlayer: locState.dealtInPlayer }
+        : { agari: "tsumo" }),
+    });
 
     const shouldRotate = locState.handleRotation;
     const shouldRepeat = locState.seatWind === "1" && locState.dealerRepeat;
@@ -563,11 +530,9 @@ function CalculatorWithGame({
               repeats: shouldRepeat ? repeats + 1 : 0,
             }
           : {}),
-        scores: scores_,
-        riichiSticks: locState.scoreRiichiSticks ? 0 : riichiSticks,
-        riichi: locState.scoreRiichiSticks
-          ? replicate(false, isSanma ? 3 : 4)
-          : riichi,
+        scores: transferred.scores,
+        riichiSticks: transferred.riichiSticks,
+        riichi: transferred.riichi,
       }),
     );
 
