@@ -25,7 +25,10 @@ export default function Counter({
         onClick={onDecrement}
         disabled={!canDecrement}
         aria-label="Decrease"
-        className="flex min-h-12 min-w-11 w-[15%] items-center justify-center border border-r-0 border-rule bg-surface text-ink disabled:bg-disabled disabled:text-disabled-ink"
+        className={clsx(
+          "flex min-h-12 min-w-11 w-[15%] items-center justify-center border border-r-0 border-rule",
+          canDecrement ? "bg-surface text-ink" : "bg-disabled text-disabled-ink",
+        )}
       >
         <div className="h-4 w-4 lg:h-6 lg:w-6">
           <HiMinus />
@@ -38,7 +41,10 @@ export default function Counter({
         onClick={onIncrement}
         disabled={!canIncrement}
         aria-label="Increase"
-        className="flex min-h-12 min-w-11 w-[15%] items-center justify-center border border-l-0 border-rule bg-surface text-ink disabled:bg-disabled disabled:text-disabled-ink"
+        className={clsx(
+          "flex min-h-12 min-w-11 w-[15%] items-center justify-center border border-l-0 border-rule",
+          canIncrement ? "bg-surface text-ink" : "bg-disabled text-disabled-ink",
+        )}
       >
         <div className="h-4 w-4 lg:h-6 lg:w-6">
           <HiPlus />

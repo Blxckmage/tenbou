@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { useMediaQuery } from "react-responsive";
 
 import useLocalStorage from "../../hooks/useLocalStorage";
 import { type TileCode } from "../../lib/hand";
@@ -29,29 +28,29 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
   size?: number;
   onClick?: (tile: T) => void;
 }) {
-  const isLg = useMediaQuery({ query: "(min-width: 1024px)" });
   const [brightTiles] = useLocalStorage("brightTiles");
   const sizeStyle = size != null ? { width: size, height: size } : undefined;
+  const fit = size != null;
 
-  const face = (
-    <Tile tile={tile} small={small} rotate={rotate} />
-  );
+  const face = <Tile tile={tile} small={small} rotate={rotate} fit={fit} />;
+
+  const tone = disabled
+    ? "border-grid bg-disabled"
+    : red
+      ? "border-riichi bg-riichi text-riichi-ink"
+      : agari || dora
+        ? "border-accent bg-surface"
+        : tile === "00"
+          ? "border-grid bg-disabled"
+          : "border-grid bg-surface";
 
   return forced ? (
     <div
       data-theme={brightTiles === "true" ? "light" : null}
       style={sizeStyle}
       className={clsx(
-        "interactive-tile border border-grid bg-surface",
-        small && !isLg ? "" : "",
-        agari ? "border-accent" : "",
-        red
-          ? "border-riichi bg-riichi text-riichi-ink"
-          : dora
-            ? "border-accent"
-            : tile === "00"
-              ? "bg-disabled"
-              : "bg-surface",
+        "interactive-tile flex items-center justify-center overflow-hidden border",
+        tone,
       )}
     >
       {face}
@@ -70,15 +69,8 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
       data-theme={brightTiles === "true" ? "light" : null}
       style={sizeStyle}
       className={clsx(
-        "interactive-tile min-h-12 min-w-12 border border-grid bg-surface disabled:bg-disabled disabled:opacity-100",
-        agari ? "border-accent" : "",
-        red
-          ? "border-riichi bg-riichi text-riichi-ink"
-          : dora
-            ? "border-accent"
-            : tile === "00"
-              ? "bg-disabled"
-              : "bg-surface",
+        "interactive-tile flex min-h-12 min-w-12 items-center justify-center overflow-hidden border disabled:opacity-100",
+        tone,
       )}
     >
       {face}

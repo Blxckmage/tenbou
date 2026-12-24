@@ -33,8 +33,8 @@ export default function ToggleOnOff({
       ) : (
         <button
           className={clsx(
-            "flex min-h-12 w-full items-center justify-center border border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
-            !toggled && incompatible
+            "flex min-h-12 w-full items-center justify-center border border-rule p-1 lg:p-2",
+            disabled || (!toggled && incompatible)
               ? "bg-disabled text-disabled-ink"
               : toggled
                 ? "bg-accent text-accent-ink"

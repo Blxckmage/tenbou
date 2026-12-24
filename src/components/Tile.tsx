@@ -10,10 +10,12 @@ export default function Tile({
   tile,
   small = false,
   rotate = false,
+  fit = false,
 }: {
   tile: TileCode | "00";
   small?: boolean;
   rotate?: boolean;
+  fit?: boolean;
 }) {
   const theme = useTheme();
   const [showTileName] = useLocalStorage("showTileName");
@@ -50,14 +52,16 @@ export default function Tile({
   return (
     <div
       className={clsx(
-        "relative flex flex-col items-center justify-center",
-        small
-          ? rotate
-            ? "h-12 min-h-12 w-16"
-            : "h-16 w-12 min-w-12"
-          : rotate
-            ? "h-12 min-h-12 w-16 lg:h-15 lg:min-h-15 lg:w-20"
-            : "h-16 w-12 min-w-12 lg:h-20 lg:w-15 lg:min-w-15",
+        "relative flex flex-col items-center justify-center overflow-hidden",
+        fit
+          ? "h-full w-full"
+          : small
+            ? rotate
+              ? "h-12 min-h-12 w-16"
+              : "h-16 w-12 min-w-12"
+            : rotate
+              ? "h-12 min-h-12 w-16 lg:h-15 lg:min-h-15 lg:w-20"
+              : "h-16 w-12 min-w-12 lg:h-20 lg:w-15 lg:min-w-15",
       )}
     >
       <img
@@ -65,13 +69,16 @@ export default function Tile({
         alt=""
         className={clsx(
           "object-contain p-1",
-          small
-            ? rotate
-              ? "h-14 w-16 rotate-90"
-              : "h-16 w-12 lg:h-20"
-            : rotate
-              ? "h-14 w-16 rotate-90 lg:h-18 lg:w-20"
-              : "h-16 w-12 lg:h-20 lg:w-15",
+          fit
+            ? "h-full w-full"
+            : small
+              ? rotate
+                ? "h-14 w-16 rotate-90"
+                : "h-16 w-12 lg:h-20"
+              : rotate
+                ? "h-14 w-16 rotate-90 lg:h-18 lg:w-20"
+                : "h-16 w-12 lg:h-20 lg:w-15",
+          fit && rotate ? "rotate-90" : "",
         )}
       ></img>
       {showTileName === "true" && (

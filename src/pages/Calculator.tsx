@@ -366,7 +366,13 @@ function CalculatorWithGame({
       const intersectionObserver = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
-            if (entry.isIntersecting) {
+            const resultRect = scoreResultEl?.getBoundingClientRect();
+            const resultVisible =
+              resultRect != null &&
+              resultRect.height > 0 &&
+              resultRect.bottom > 0 &&
+              resultRect.top < window.innerHeight;
+            if (entry.isIntersecting || resultVisible) {
               toast.dismiss("tiles");
             } else {
               toast.custom(
@@ -441,7 +447,7 @@ function CalculatorWithGame({
       });
 
       return [intersectionObserver, resizeObserver];
-    }, [handBuilderEl, tileSelectEl, hand.tiles, hand.melds, t]);
+    }, [handBuilderEl, tileSelectEl, scoreResultEl, hand.tiles, hand.melds, t]);
   useEffect(() => {
     if (selectedTilesEl) {
       selectedTilesIntersectionObserver.observe(selectedTilesEl);
@@ -455,6 +461,83 @@ function CalculatorWithGame({
     selectedTilesIntersectionObserver,
     selectedTilesResizeObserver,
     selectedTilesEl,
+  ]);
+
+  useEffect(() => {
+    if (!scoreResultEl || !selectedTilesEl) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            toast.dismiss("tiles");
+          } else if (hand.tiles.length > 0 || hand.melds.length > 0) {
+            const tilesRect = selectedTilesEl.getBoundingClientRect();
+            const tilesVisible =
+              tilesRect.bottom > 0 && tilesRect.top < window.innerHeight;
+            if (!tilesVisible) {
+              toast.custom(
+                (tst) => (
+                  <Transition
+                    appear
+                    show={tst.visible}
+                    enter="transition ease-in-out duration-300 transform"
+                    enterFrom="-translate-y-[200%]"
+                    enterTo="translate-y-0"
+                    leave="transition ease-in-out duration-300 transform"
+                    leaveFrom="translate-y-0"
+                    leaveTo="-translate-y-[200%]"
+                  >
+                    <button
+                      aria-label={t("calc.scoreCalculator")}
+                      className="flex min-h-11 min-w-11 flex-row items-center justify-center border border-rule bg-surface px-1 text-ink"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const reduceMotion = window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches;
+                        handBuilderEl?.scrollIntoView({
+                          block: "start",
+                          behavior: reduceMotion ? "auto" : "smooth",
+                        });
+                      }}
+                    >
+                      <Tiles
+                        small
+                        wrap={false}
+                        sets={[
+                          hand.tiles,
+                          ...hand.melds.map((m) =>
+                            m.t === "kan" && m.closed
+                              ? (["00", m.tiles[1], m.tiles[2], "00"] as (
+                                  | "00"
+                                  | TileCode
+                                )[])
+                              : m.tiles,
+                          ),
+                        ]}
+                      />
+                    </button>
+                  </Transition>
+                ),
+                { duration: Infinity, id: "tiles" },
+              );
+            }
+          }
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(scoreResultEl);
+    return () => observer.disconnect();
+  }, [
+    scoreResultEl,
+    selectedTilesEl,
+    hand.tiles,
+    hand.melds,
+    handBuilderEl,
+    t,
   ]);
 
   const makeHanFuScore = (h: number, f: number) =>
@@ -782,7 +865,7 @@ function CalculatorWithGame({
             <>
               <div
                 ref={setScoreResultEl}
-                className="flex w-full flex-col justify-center border-b border-rule bg-surface px-4 py-4"
+                className="flex w-full flex-col justify-center border-b border-rule bg-surface px-14 pt-16 pb-4 sm:px-4 sm:pt-4"
               >
                 <ScoreResult
                   tileCount={tileCount}

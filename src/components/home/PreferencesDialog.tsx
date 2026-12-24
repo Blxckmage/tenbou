@@ -232,10 +232,8 @@ function HelpButton({
     <button
       aria-label={label}
       className={clsx(
-        "min-h-11 min-w-11 border border-rule p-1 text-ink disabled:bg-disabled disabled:text-disabled-ink",
-        highlight
-          ? "bg-accent text-accent-ink"
-          : "bg-surface text-ink",
+        "min-h-11 min-w-11 border border-rule p-1",
+        highlight ? "bg-accent text-accent-ink" : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

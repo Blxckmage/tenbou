@@ -26,13 +26,15 @@ export default function Button({
     <button
       aria-label={ariaLabel}
       className={clsx(
-        "border border-rule p-1 text-ink disabled:border-grid disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+        "border p-1 lg:p-2",
         fullWidth ? "w-full" : small ? "w-32 lg:w-80" : "w-52 lg:w-80",
         className,
         primary || fullWidth ? "min-h-12 text-xl lg:text-2xl" : "min-h-11 text-xl lg:min-h-12 lg:text-2xl",
-        active || primary
-          ? "bg-accent text-accent-ink"
-          : "bg-surface text-ink",
+        disabled
+          ? "border-grid bg-disabled text-disabled-ink"
+          : active || primary
+            ? "border-rule bg-accent text-accent-ink"
+            : "border-rule bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

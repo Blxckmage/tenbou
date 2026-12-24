@@ -16,7 +16,7 @@ export default function CircleButton({
     <button
       aria-label={ariaLabel}
       className={clsx(
-        "flex h-11 w-11 min-h-11 min-w-11 items-center justify-center border border-rule p-1 text-ink disabled:bg-disabled disabled:text-disabled-ink lg:h-12 lg:w-12",
+        "flex h-11 w-11 min-h-11 min-w-11 items-center justify-center border border-rule p-1 lg:h-12 lg:w-12",
         highlight ? "bg-accent text-accent-ink" : "bg-surface text-ink",
       )}
       onClick={(e) => {

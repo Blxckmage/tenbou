@@ -30,7 +30,7 @@ export default function Toggle({
         <>
           <button
             className={clsx(
-              "flex min-h-12 w-1/2 items-center justify-center border border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+              "flex min-h-12 w-1/2 items-center justify-center border border-rule p-1 lg:p-2",
               !toggled
                 ? "bg-accent text-accent-ink"
                 : "bg-surface text-ink",
@@ -48,7 +48,7 @@ export default function Toggle({
           </button>
           <button
             className={clsx(
-              "flex min-h-12 w-1/2 items-center justify-center border border-l-0 border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+              "flex min-h-12 w-1/2 items-center justify-center border border-l-0 border-rule p-1 lg:p-2",
               toggled
                 ? "bg-accent text-accent-ink"
                 : "bg-surface text-ink",

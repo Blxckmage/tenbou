@@ -257,7 +257,7 @@ function CompassWithGame({
       {
         position: 0,
         outerClass: "absolute bottom-0 left-1/2 -translate-x-1/2",
-        innerClass: "h-fit w-[min(70vh,70vw)]",
+        innerClass: "h-fit w-[min(70vh,calc(100vw-1rem))]",
         vertical: false,
       },
       {
@@ -269,7 +269,7 @@ function CompassWithGame({
       {
         position: 2,
         outerClass: "absolute top-0 left-1/2 -translate-x-1/2",
-        innerClass: "h-fit w-[min(70vh,70vw)] rotate-180",
+        innerClass: "h-fit w-[min(70vh,calc(100vw-1rem))] rotate-180",
         vertical: false,
       },
       {
@@ -299,6 +299,7 @@ function CompassWithGame({
                 oldScores={oldScores}
                 game={game}
                 ownSeat={slot.position === 0}
+                markOwnSeat={false}
                 onScoreClick={() => setScoreUpdater(slot.ix)}
                 onTileClick={() => setWinner(slot.ix)}
                 onRiichiClick={() => void toggleRiichiStick(slot.ix)}
@@ -356,8 +357,8 @@ function CompassWithGame({
               "flex flex-col items-center justify-center",
             )}
           >
-            <div className="flex h-14 w-14 items-center justify-center border border-grid bg-surface">
-              <Tile tile={`${roundWind}z`} />
+            <div className="flex h-16 w-16 items-center justify-center overflow-hidden border border-grid bg-surface p-1.5">
+              <Tile tile={`${roundWind}z`} fit />
             </div>
           </div>
           <span
@@ -446,8 +447,8 @@ function CompassWithGame({
             className="flex w-full items-center justify-between gap-4 border-b border-rule bg-surface px-4 py-2"
           >
             <div className="flex flex-col items-center justify-center">
-              <div className="flex h-14 w-14 items-center justify-center border border-grid bg-surface">
-                <Tile tile={`${roundWind}z`} />
+              <div className="flex h-16 w-16 items-center justify-center overflow-hidden border border-grid bg-surface p-1.5">
+                <Tile tile={`${roundWind}z`} fit />
               </div>
             </div>
             <span className="flex flex-col items-center justify-between gap-y-2 text-xl lg:text-4xl">
@@ -494,6 +495,7 @@ function CompassWithGame({
                   oldScores={oldScores}
                   game={game}
                   ownSeat={slot.position === 0}
+                  markOwnSeat
                   onScoreClick={() => setScoreUpdater(slot.ix)}
                   onTileClick={() => setWinner(slot.ix)}
                   onRiichiClick={() => void toggleRiichiStick(slot.ix)}
@@ -541,6 +543,7 @@ function ScoreDisplayInCompass({
   oldScores,
   vertical = false,
   ownSeat = false,
+  markOwnSeat = false,
   onScoreClick,
   onTileClick,
   onRiichiClick,
@@ -551,6 +554,7 @@ function ScoreDisplayInCompass({
   oldScores?: number[];
   vertical?: boolean;
   ownSeat?: boolean;
+  markOwnSeat?: boolean;
   onScoreClick?: () => void;
   onTileClick?: () => void;
   onRiichiClick?: () => void;
@@ -566,6 +570,7 @@ function ScoreDisplayInCompass({
       isSanma={settings.sanma != null}
       seatWind={nextWind(bottomWind, ix, settings.sanma != null)}
       ownSeat={ownSeat}
+      markOwnSeat={markOwnSeat}
       onScoreClick={onScoreClick}
       onTileClick={onTileClick}
       onRiichiClick={onRiichiClick}

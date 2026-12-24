@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HiCheck, HiClipboardCopy } from "react-icons/hi";
 import { useNavigate } from "react-router-dom";
 
 import { type Wind } from "../../../shared/room";
@@ -107,7 +108,11 @@ export function SeatLobby({
               className="min-h-11 min-w-11 border border-rule bg-surface px-3 py-2 text-ink"
               title={t("home.copyCode")}
             >
-              {copied ? "✓" : "📋"}
+              {copied ? (
+                <HiCheck aria-hidden="true" className="text-xl" />
+              ) : (
+                <HiClipboardCopy aria-hidden="true" className="text-xl" />
+              )}
             </button>
           </div>
         </div>

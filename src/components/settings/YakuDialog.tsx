@@ -105,7 +105,7 @@ function YakuToggle({
     >
       <button
         className={clsx(
-          "min-h-12 w-52 border border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2 lg:w-80",
+          "min-h-12 w-52 border border-rule p-1 lg:p-2 lg:w-80",
           "text-base lg:text-xl",
           (inverted ? !yakuList.has(yaku.id) : yakuList.has(yaku.id))
             ? "bg-accent text-accent-ink"
@@ -202,10 +202,8 @@ function HelpButton({
     <button
       aria-label={t("reference.yakuList")}
       className={clsx(
-        "min-h-11 min-w-11 border border-rule p-1 text-ink disabled:bg-disabled disabled:text-disabled-ink",
-        highlight
-          ? "bg-accent text-accent-ink"
-          : "bg-surface text-ink",
+        "min-h-11 min-w-11 border border-rule p-1",
+        highlight ? "bg-accent text-accent-ink" : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();

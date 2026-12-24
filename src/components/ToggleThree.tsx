@@ -32,7 +32,7 @@ export default function ToggleThree({
         <>
           <button
             className={clsx(
-              "flex min-h-12 w-1/3 items-center justify-center border border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+              "flex min-h-12 w-1/3 items-center justify-center border border-rule p-1 lg:p-2",
               toggled === 0
                 ? "bg-accent text-accent-ink"
                 : "bg-surface text-ink",
@@ -50,7 +50,7 @@ export default function ToggleThree({
           </button>
           <button
             className={clsx(
-              "flex min-h-12 w-1/3 items-center justify-center border border-l-0 border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+              "flex min-h-12 w-1/3 items-center justify-center border border-l-0 border-rule p-1 lg:p-2",
               toggled === 1
                 ? "bg-accent text-accent-ink"
                 : "bg-surface text-ink",
@@ -68,7 +68,7 @@ export default function ToggleThree({
           </button>
           <button
             className={clsx(
-              "flex min-h-12 w-1/3 items-center justify-center border border-l-0 border-rule p-1 disabled:bg-disabled disabled:text-disabled-ink lg:p-2",
+              "flex min-h-12 w-1/3 items-center justify-center border border-l-0 border-rule p-1 lg:p-2",
               toggled === 2
                 ? "bg-accent text-accent-ink"
                 : "bg-surface text-ink",

@@ -102,7 +102,7 @@ function StyledTab({ children }: { children: ReactNode }) {
     <Tab
       className={({ selected }) =>
         clsx(
-          "min-h-11 flex-1 border-b-2 px-2 py-2 text-xl lg:text-2xl",
+          "min-h-11 flex-1 whitespace-nowrap border-b-2 px-1 py-2 text-base sm:px-2 sm:text-xl lg:text-2xl",
           selected
             ? "border-accent bg-surface text-ink"
             : "border-transparent bg-bg text-muted",
