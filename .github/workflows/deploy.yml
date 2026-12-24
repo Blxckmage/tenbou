@@ -1,0 +1,68 @@
+name: Deploy Worker
+
+# Manual-only deploy of the tenbou-rooms Worker. Kept separate from
+# live.yml so deploying does not automatically burn the 10/IP/hour
+# room-creation quota (see DEPLOYMENT.md).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Do not cancel an in-flight deploy: a Durable Object migration must not
+# be interrupted mid-apply.
+concurrency:
+  group: deploy-tenbou-rooms
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require dispatch from main
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Deploys may only be dispatched from main."
+            exit 1
+          fi
+      - name: Require Cloudflare API token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing. See DEPLOYMENT.md. CLOUDFLARE_ACCOUNT_ID may also be needed for granular or multi-account tokens."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      # No Node floor: Vite/Vitest/Wrangler declare Node engines, but all
+      # run on Bun's runtime (verified locally with no `node` on PATH).
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - run: bun run lint
+      - run: bun run build
+      - name: Deploy Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          # Empty account ID trips Wrangler; unset so single-account
+          # tokens can auto-detect.
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then unset CLOUDFLARE_ACCOUNT_ID; fi
+          bun run deploy:worker
+      - name: Deploy summary
+        run: |
+          {
+            echo "Deployed tenbou-rooms from commit ${{ github.sha }}."
+            echo "Optional post-deploy verification: run the manual Live Gate workflow (live.yml)."
+          } >> "$GITHUB_STEP_SUMMARY"
