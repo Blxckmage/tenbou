@@ -32,7 +32,9 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
   const sizeStyle = size != null ? { width: size, height: size } : undefined;
   const fit = size != null;
 
-  const face = <Tile tile={tile} small={small} rotate={rotate} fit={fit} />;
+  const face = (
+    <Tile tile={tile} small={small} rotate={rotate} fit={fit} dealer={red} />
+  );
 
   const tone = disabled
     ? "border-grid bg-disabled"

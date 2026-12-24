@@ -12,6 +12,7 @@
   --accentInk: #ffffff;
   --riichi: #c8102e;
   --riichiInk: #ffffff;
+  --dealer-tile-filter: brightness(0) invert(1);
   --honba: #7a4f01;
   --positive: #0f6b3a;
   --danger: #a31515;
@@ -31,6 +32,7 @@
   --accentInk: #06122a;
   --riichi: #ff7b81;
   --riichiInk: #111315;
+  --dealer-tile-filter: brightness(0);
   --honba: #e0b25a;
   --positive: #5fd39a;
   --danger: #ff9a8f;
@@ -106,6 +108,10 @@ select {
 
 [data-theme="dark"] .github-corner {
   filter: invert(1);
+}
+
+.dealer-tile-glyph {
+  filter: var(--dealer-tile-filter);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -71,7 +71,7 @@ export default function ScoreDisplay({
           : "",
       )}
     >
-      <div className={clsx("flex items-stretch", vertical ? "flex-row items-center gap-x-2" : "h-full")}>
+      <div className={clsx("flex items-stretch", vertical ? "flex-row items-center gap-x-2" : "")}>
         <button
           onClick={onRiichiClick}
           aria-pressed={riichi}

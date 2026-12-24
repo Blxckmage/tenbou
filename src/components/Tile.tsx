@@ -11,11 +11,13 @@ export default function Tile({
   small = false,
   rotate = false,
   fit = false,
+  dealer = false,
 }: {
   tile: TileCode | "00";
   small?: boolean;
   rotate?: boolean;
   fit?: boolean;
+  dealer?: boolean;
 }) {
   const theme = useTheme();
   const [showTileName] = useLocalStorage("showTileName");
@@ -33,13 +35,15 @@ export default function Tile({
           rotate
             ? "h-6 min-h-6 w-8 lg:h-12 lg:min-h-12 lg:w-16"
             : "h-8 w-6 min-w-6 lg:h-16 lg:w-12 lg:min-w-12",
-          color === "red"
-            ? "text-danger"
-            : color === "green"
-              ? "text-positive"
-              : color === "blue"
-                ? "text-accent"
-                : "text-ink",
+          dealer
+            ? "text-riichi-ink"
+            : color === "red"
+              ? "text-danger"
+              : color === "green"
+                ? "text-positive"
+                : color === "blue"
+                  ? "text-accent"
+                  : "text-ink",
         )}
       >
         {text}
@@ -79,10 +83,16 @@ export default function Tile({
                 ? "h-14 w-16 rotate-90 lg:h-18 lg:w-20"
                 : "h-16 w-12 lg:h-20 lg:w-15",
           fit && rotate ? "rotate-90" : "",
+          dealer ? "dealer-tile-glyph" : "",
         )}
       ></img>
       {showTileName === "true" && (
-        <div className="absolute top-0 right-0 m-1 text-sm font-extrabold text-ink">
+        <div
+          className={clsx(
+            "absolute top-0 right-0 m-1 text-sm font-extrabold",
+            dealer ? "text-riichi-ink" : "text-ink",
+          )}
+        >
           {label}
         </div>
       )}
