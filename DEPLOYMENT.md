@@ -13,9 +13,12 @@ deployments; the Worker answers CORS either way).
 > **#31 rename note:** the worker was renamed `mochiten-rooms` → `tenbou-rooms`
 > and deployed as `tenbou-rooms.…workers.dev`; live-test defaults point there.
 > Renaming created a **new** Durable Object namespace, so Rooms alive at
-> redeploy time were lost (they expire after 12h regardless); the
-> `RATE_LIMIT` KV namespace id is unchanged and carried over. The old
-> `mochiten-rooms` worker has since been deleted (#54).
+> redeploy time were lost (they expire after 12h regardless). At that
+> rename the `RATE_LIMIT` KV namespace id was left unchanged and carried
+> over. The old `mochiten-rooms` worker has since been deleted (#54).
+> This change (#75) removes the `RATE_LIMIT` KV binding in code and
+> replaces it with the `RateLimiter` Durable Object (`RATE_LIMITER`,
+> migration `v2`).
 
 ## Prerequisites
 
@@ -33,7 +36,16 @@ deployments; the Worker answers CORS either way).
 
 Room creation is limited to 10 rooms/IP/hour by a `RateLimiter` Durable
 Object (`RATE_LIMITER` in `wrangler.jsonc`). The first deploy that adds
-this class must apply migration tag `v2`. No KV namespace is required.
+this class must apply migration tag `v2`
+(`new_sqlite_classes: ["RateLimiter"]`). No KV namespace is required.
+
+After cutover, any leftover `RATE_LIMIT` KV namespace in the Cloudflare
+account is unused and can be cleaned up manually.
+
+Rolling back past Durable Object class lifecycle migration `v2` may be
+blocked: Cloudflare treats that migration as a durable class lifecycle
+change, so a later deploy cannot simply drop `RateLimiter`. Keep the
+`v2` tag in `wrangler.jsonc` on subsequent deploys.
 
 ## 2. Build and deploy
 
@@ -94,7 +106,9 @@ create a room, claim a seat) is a welcome extra, not a requirement.
 ## Notes
 
 - **Rate limiting:** 10 room creations per IP per hour (`429` after
-  that), counted in a per-IP `RateLimiter` Durable Object.
+  that), counted in a per-IP `RateLimiter` Durable Object. A leftover
+  `RATE_LIMIT` KV namespace is unused after cutover and can be deleted
+  manually.
 - **Protocol mismatch:** a Client whose protocol version differs from
   the server's is refused with `{ "t": "error", "code": "protocol-mismatch" }`.
   Protocol 5 (#55) adds a per-Client rebind token on `hello`/`welcome`.
