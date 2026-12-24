@@ -123,6 +123,11 @@ html[data-theme="dark"] .github-corner {
   filter: var(--dealer-tile-filter);
 }
 
+html[data-theme="dark"] .bright-tile-face {
+  background-color: #fafbf8;
+  color: #14191a;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .score-count-anim,
   .loading-spinner,

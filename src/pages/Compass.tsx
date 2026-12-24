@@ -315,15 +315,15 @@ function CompassWithGame({
   }));
 
   const roundHead = (
-    <div className="flex h-[60px] w-full items-center justify-between gap-3 border-b border-rule bg-surface px-3">
-      <div className="flex h-11 w-11 items-center justify-center overflow-hidden border border-grid bg-surface p-1">
+    <div className="flex h-16 w-full items-center justify-between gap-3 border-b border-rule bg-surface px-3">
+      <div className="flex h-12 w-12 items-center justify-center overflow-hidden border border-grid bg-surface p-0.5">
         <Tile tile={`${roundWind}z`} fit />
       </div>
       <div className="flex min-w-0 flex-col items-center">
-        <span className="text-lg leading-tight">
+        <span className="text-xl font-semibold leading-tight">
           {getWindNameTranslated(roundWind)(t)} {round}
         </span>
-        <span className="flex items-center gap-3 font-mono text-sm tabular-nums">
+        <span className="flex items-center gap-3 font-mono text-base tabular-nums">
           <span className="text-honba">{repeats}</span>
           <span className="text-riichi">{riichiSticks}</span>
         </span>
@@ -357,8 +357,8 @@ function CompassWithGame({
                     ? "absolute top-11 right-0 left-0 flex justify-center"
                     : "absolute top-0 right-0 left-0 flex justify-center"
                   : slot.position === 1
-                    ? "absolute top-1/2 right-0 -translate-y-1/2 portrait:top-28 portrait:bottom-28 portrait:translate-y-0"
-                    : "absolute top-1/2 left-0 -translate-y-1/2 portrait:top-28 portrait:bottom-28 portrait:translate-y-0"
+                    ? "absolute top-1/2 right-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
+                    : "absolute top-1/2 left-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
             }
           >
             <div
@@ -427,18 +427,18 @@ function CompassWithGame({
         data-1c1
         className={clsx(
           "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border border-rule bg-surface",
-          "portrait:flex portrait:w-[120px] portrait:flex-col portrait:items-center portrait:gap-1.5 portrait:p-2",
+          "portrait:flex portrait:w-[136px] portrait:flex-col portrait:items-center portrait:gap-1.5 portrait:p-2",
           "landscape:w-[min(min(70vw,70vh),calc(100vw-16rem))] landscape:p-1.5 landscape:lg:w-[min(min(70vw,70vh),calc(100vw-24rem))] landscape:lg:px-2 landscape:lg:py-2",
         )}
       >
         <div className="hidden w-full flex-col items-center gap-1.5 portrait:flex">
-          <div className="flex h-10 w-10 items-center justify-center overflow-hidden border border-grid bg-surface p-1">
+          <div className="flex h-12 w-12 items-center justify-center overflow-hidden border border-grid bg-surface p-0.5">
             <Tile tile={`${roundWind}z`} fit />
           </div>
-          <span className="text-lg leading-tight">
+          <span className="text-xl font-semibold leading-tight">
             {getWindNameTranslated(roundWind)(t)} {round}
           </span>
-          <span className="flex items-center gap-3 font-mono text-sm tabular-nums">
+          <span className="flex items-center gap-3 font-mono text-base tabular-nums">
             <span className="text-honba">{repeats}</span>
             <span className="text-riichi">{riichiSticks}</span>
           </span>

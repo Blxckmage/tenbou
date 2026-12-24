@@ -35,7 +35,10 @@ async function openCalculatorForWinner(page: Page, winnerScore: number): Promise
     name: String(winnerScore),
     exact: true,
   });
-  await scoreButton.locator('xpath=..').locator('button').last().click();
+  await scoreButton
+    .locator('xpath=ancestor::div[contains(@class,"items-stretch")][1]')
+    .locator('button.interactive-tile')
+    .click();
   await page.getByRole('button', { name: 'Calculate Hand', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Transfer Points', exact: true })).toBeVisible({
     timeout: 5000,

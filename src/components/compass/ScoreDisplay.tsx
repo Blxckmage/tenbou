@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMediaQuery } from "react-responsive";
 
 import { type Wind } from "../../../shared/game";
 import TileButton from "../calculator/TileButton";
@@ -36,6 +37,8 @@ export default function ScoreDisplay({
   playerLabel?: string;
 }) {
   const { t } = useTranslation();
+  const portrait = useMediaQuery({ query: "(orientation: portrait)" });
+  const tileSize = portrait ? (vertical ? 60 : 64) : 56;
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -76,10 +79,10 @@ export default function ScoreDisplay({
           aria-pressed={riichi}
           data-riichi={riichi ? "true" : "false"}
           className={clsx(
-            "border-rule text-center text-sm md:text-lg lg:text-2xl",
+            "border-rule text-center text-sm font-medium portrait:text-base md:text-lg lg:text-2xl",
             vertical
               ? "h-40 min-h-16 border px-1 py-4 text-sm portrait:w-11 landscape:w-12 lg:h-80 lg:w-16"
-              : "min-h-12 min-w-16 self-stretch px-3 py-1.5",
+              : "min-h-12 min-w-16 self-stretch px-2 py-1.5",
             riichi
               ? "border border-rule bg-riichi text-riichi-ink"
               : "border border-rule bg-riichi-rest text-riichi-rest-ink",
@@ -94,7 +97,7 @@ export default function ScoreDisplay({
             <span
               aria-hidden="true"
               className={clsx(
-                "h-6 w-[5px] rounded-[3px]",
+                "h-6 w-[5px] rounded-[3px] portrait:h-8 portrait:w-2",
                 riichi ? "bg-riichi-ink" : "bg-riichi",
               )}
             />
@@ -116,77 +119,72 @@ export default function ScoreDisplay({
       >
         <span
           className={clsx(
-            isSanma
-              ? vertical
-                ? "h-5 w-16 [writing-mode:vertical-rl] lg:w-20"
-                : "h-16 w-6 lg:h-20"
-              : vertical
-                ? "h-5 w-12 [writing-mode:vertical-rl] lg:w-20"
-                : "h-12 w-6 lg:h-20",
-            isSanma ? "lg:text-sm" : "lg:text-lg",
-            "text-center font-mono text-[13px] font-semibold tabular-nums text-muted",
+            "flex flex-col items-center justify-center font-mono text-[13px] font-semibold leading-none tabular-nums text-muted portrait:text-sm",
+            vertical ? "gap-0.5" : "w-8",
           )}
         >
-          {dices.map((x, i, a) => (
-            <>
+          {dices.map((x) => (
+            <span key={x} className="whitespace-nowrap">
               {x}
-              {i !== a.length && <br />}
-            </>
+            </span>
           ))}
         </span>
-        {playerLabel ? (
-          <span
-            className={clsx(
-              "min-w-0 truncate px-1 text-[13px] text-muted",
-              vertical
-                ? "max-h-16 [writing-mode:vertical-rl]"
-                : "flex-1 text-center",
-            )}
-          >
-            {playerLabel}
-          </span>
-        ) : null}
-        <button
+        <div
           className={clsx(
-            "font-mono font-bold tabular-nums text-ink",
-            vertical
-              ? "h-52 w-12 text-[30px] lg:w-20"
-              : ownSeat
-                ? playerLabel
-                  ? "min-h-14 w-auto min-w-[6.5rem] shrink-0 px-1 text-[32px] lg:h-20"
-                  : "min-h-14 w-52 max-w-full text-[40px] lg:h-20"
-                : playerLabel
-                  ? "min-h-12 w-auto min-w-[6.5rem] shrink-0 px-1 text-[28px] lg:h-16"
-                  : "min-h-12 w-52 max-w-full text-[30px] lg:h-16",
+            "flex min-w-0 flex-col items-center justify-center",
+            vertical ? "gap-1" : "flex-1 px-1",
           )}
-          onClick={onScoreClick}
         >
-          <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
-            {showFinal ? (
-              <H>{score}</H>
-            ) : oldScore > score ? (
-              <H.Red>
-                <AnimatedIncrement
-                  start={oldScore / 100}
-                  end={score / 100}
-                  map={(x) => x * 100}
-                  duration={1000}
-                  onDone={() => setAnimDone(true)}
-                />
-              </H.Red>
-            ) : (
-              <H>
-                <AnimatedIncrement
-                  start={oldScore / 100}
-                  end={score / 100}
-                  map={(x) => x * 100}
-                  duration={1000}
-                  onDone={() => setAnimDone(true)}
-                />
-              </H>
+          {playerLabel ? (
+            <span
+              className={clsx(
+                "max-w-full truncate text-muted",
+                vertical
+                  ? "max-h-24 text-sm [writing-mode:vertical-rl]"
+                  : "w-full text-center text-base",
+              )}
+            >
+              {playerLabel}
+            </span>
+          ) : null}
+          <button
+            className={clsx(
+              "whitespace-nowrap font-mono font-bold tabular-nums text-ink",
+              vertical
+                ? "h-44 w-12 text-[30px] leading-none portrait:text-[40px] lg:w-20"
+                : ownSeat
+                  ? "min-h-14 w-auto max-w-full px-1 text-[40px] leading-none portrait:text-[52px] lg:h-20 lg:text-[48px]"
+                  : "min-h-12 w-auto max-w-full px-1 text-[32px] leading-none portrait:text-[48px] lg:h-16 lg:text-[40px]",
             )}
-          </span>
-        </button>
+            onClick={onScoreClick}
+          >
+            <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
+              {showFinal ? (
+                <H>{score}</H>
+              ) : oldScore > score ? (
+                <H.Red>
+                  <AnimatedIncrement
+                    start={oldScore / 100}
+                    end={score / 100}
+                    map={(x) => x * 100}
+                    duration={1000}
+                    onDone={() => setAnimDone(true)}
+                  />
+                </H.Red>
+              ) : (
+                <H>
+                  <AnimatedIncrement
+                    start={oldScore / 100}
+                    end={score / 100}
+                    map={(x) => x * 100}
+                    duration={1000}
+                    onDone={() => setAnimDone(true)}
+                  />
+                </H>
+              )}
+            </span>
+          </button>
+        </div>
         <div
           className={clsx(
             vertical ? "portrait:mx-0 landscape:mx-2 -my-2 rotate-90" : "",
@@ -196,7 +194,7 @@ export default function ScoreDisplay({
           <TileButton
             onClick={onTileClick}
             red={seatWind === "1"}
-            size={56}
+            size={tileSize}
             tile={`${seatWind}z`}
           ></TileButton>
         </div>

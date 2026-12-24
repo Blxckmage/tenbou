@@ -149,7 +149,7 @@
       "addRiichiSticks": "Add riichi sticks by tapping on the <H>Riichi</H> button.",
       "createCompass": "Create a <H>Compass</H> by using the <H>New Game</H> button.",
       "drawsAndRepeats": "Handle draws and repeats by tapping on the <H>center wind tile</H>.",
-      "howToInput": "Beginners can input their hand while advanced players can input the han and fu values.<br />This can be toggled at the <H>top-right of the Calculator</H>.<br />The default input can be set with the <H>Prefer Han & Fu Input</H> option.",
+      "howToInput": "Beginners can input their hand while advanced players can input the han and fu values.<br />This can be toggled at the <H>top-center of the Calculator</H>.<br />The default input can be set with the <H>Prefer Han & Fu Input</H> option.",
       "manuallyEditRounds": "Manually edit seats, rounds, and sticks by tapping on the <H>gear button</H>.",
       "manuallyEditScores": "Manually edit scores by tapping on a <H>player's score display</H>.",
       "placePhone": "Place your phone at the center of the table and enjoy!",

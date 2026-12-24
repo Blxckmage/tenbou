@@ -63,8 +63,8 @@ export default function App() {
           disabled={!hasSavedGame}
           className={
             hasSavedGame
-              ? "mx-4 mt-4 flex min-h-12 items-center justify-between border border-rule bg-surface px-3 text-left text-ink"
-              : "mx-4 mt-4 flex min-h-12 items-center justify-between border border-grid bg-disabled px-3 text-left text-disabled-ink"
+              ? "mx-4 mt-4 flex min-h-12 items-center justify-between border border-rule bg-surface px-3 text-left text-base font-medium text-ink"
+              : "mx-4 mt-4 flex min-h-12 items-center justify-between border border-grid bg-disabled px-3 text-left text-base font-medium text-disabled-ink"
           }
           onClick={() => {
             const state: CompassState = { t: "load", id: "$tools" };
@@ -75,18 +75,18 @@ export default function App() {
           <span>{t("common.continue")}</span>
         </button>
 
-        <p className="mt-3 px-4 text-sm text-muted">
-          {t("home.tip")}{" "}
-          <button
-            type="button"
-            className="inline min-h-11 text-ink underline"
-            aria-expanded={helpOpen}
-            aria-haspopup="dialog"
-            onClick={() => setHelpOpen(true)}
-          >
-            {t("home.howToUse")}
-          </button>
+        <p className="mt-3 px-4 text-base leading-snug text-muted">
+          {t("home.tip")}
         </p>
+        <button
+          type="button"
+          className="mx-4 mt-1 inline-flex min-h-11 items-center self-start text-base font-medium text-ink underline"
+          aria-expanded={helpOpen}
+          aria-haspopup="dialog"
+          onClick={() => setHelpOpen(true)}
+        >
+          {t("home.howToUse")}
+        </button>
 
         <div className="mt-auto flex flex-col px-4 pt-6 pb-3">
           <button

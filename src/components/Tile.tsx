@@ -57,6 +57,7 @@ export default function Tile({
     <div
       className={clsx(
         "relative flex flex-col items-center justify-center overflow-hidden",
+        brightTiles === "true" && !dealer ? "bright-tile-face" : "",
         fit
           ? "h-full w-full"
           : small
@@ -90,7 +91,11 @@ export default function Tile({
         <div
           className={clsx(
             "absolute top-0 right-0 m-1 text-sm font-extrabold",
-            dealer ? "text-riichi-ink" : "text-ink",
+            dealer
+              ? "text-riichi-ink"
+              : brightTiles === "true"
+                ? "text-inherit"
+                : "text-ink",
           )}
         >
           {label}

@@ -850,7 +850,7 @@ function CalculatorWithGame({
                   />
                 </HorizontalRow>
                 <div className="flex w-full max-w-[390px] items-center justify-between gap-2">
-                  <p className="text-sm text-muted">
+                  <p className="text-sm font-medium text-muted">
                     {t("calc.handSummary", { count: tileCount })}
                   </p>
                   {(tileCount > 0 ||
@@ -861,7 +861,7 @@ function CalculatorWithGame({
                         updateAction(null);
                         updateHand(initialHand);
                       }}
-                      className="min-h-11 min-w-11 px-2 text-danger"
+                      className="min-h-11 min-w-11 px-2 text-sm font-medium text-danger"
                     >
                       {t("common.clear")}
                     </button>
@@ -1424,7 +1424,7 @@ function CalculatorWithGame({
             <>
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-muted">
+                  <p className="truncate text-sm font-medium text-muted">
                     {scoreResult?.agari != null
                       ? `${scoreResult.han} han ${scoreResult.fu} fu, ${t("calc.yakuCount", { count: scoreResult.yaku.length })}`
                       : tileCount < 14
@@ -1450,6 +1450,7 @@ function CalculatorWithGame({
                   <ScoreResult
                     tileCount={tileCount}
                     result={scoreResult}
+                    showTotal={false}
                   />
                 </div>
               )}

@@ -7,9 +7,11 @@ import { HTrans } from "../text/Localized";
 export default function PointsResult({
   result,
   pao,
+  showTotal = true,
 }: {
   result: CalculatedValue & { agari: "ron" | "tsumo" };
   pao: boolean;
+  showTotal?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -19,12 +21,14 @@ export default function PointsResult({
       ) : result.noYaku ? (
         <div className="text-4xl italic">{t("calc.noYaku")}</div>
       ) : null}
-      <div className="flex flex-row items-end gap-x-2">
-        <span className="text-[32px] font-bold tabular-nums text-ink">
-          <H>{result.points.total}</H>
-        </span>
-        <span className="text-2xl">{t("calc.points")}</span>
-      </div>
+      {showTotal ? (
+        <div className="flex flex-row items-end gap-x-2">
+          <span className="text-[32px] font-bold tabular-nums text-ink">
+            <H>{result.points.total}</H>
+          </span>
+          <span className="text-2xl">{t("calc.points")}</span>
+        </div>
+      ) : null}
       <div className="text-center text-2xl text-muted">
         {t("calc.pointsToTake")}: <TakeText result={result} pao={pao} />
       </div>

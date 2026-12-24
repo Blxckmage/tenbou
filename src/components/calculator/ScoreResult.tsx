@@ -10,12 +10,14 @@ export default function ScoreResult({
   result,
   transferButton: _transferButton,
   pao,
+  showTotal = true,
   onTransferClick: _onTransferClick,
 }: {
   tileCount: number;
   result: CalculatedValue | null;
   transferButton?: boolean;
   pao?: boolean;
+  showTotal?: boolean;
   onTransferClick?: () => void;
 }) {
   const { t } = useTranslation();
@@ -25,6 +27,7 @@ export default function ScoreResult({
         <ScoreResultSheet
           result={result}
           pao={pao}
+          showTotal={showTotal}
         />
       ) : (
         <span className="text-center text-2xl lg:text-4xl">
@@ -38,9 +41,11 @@ export default function ScoreResult({
 function ScoreResultSheet({
   result,
   pao = false,
+  showTotal = true,
 }: {
   result: CalculatedValue;
   pao?: boolean;
+  showTotal?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -86,7 +91,7 @@ function ScoreResultSheet({
               </li>
             ))}
           </ul>
-          <PointsResult result={result} pao={pao} />
+          <PointsResult result={result} pao={pao} showTotal={showTotal} />
           {result.pattern && (
             <ul className="mt-8 flex list-disc flex-col items-start justify-center gap-y-0.5 lg:mt-16 lg:ml-8 lg:gap-y-1">
               {result.pattern.map((p, i) => (
