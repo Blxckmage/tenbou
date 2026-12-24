@@ -42,14 +42,18 @@ this class must apply migration tag `v2`
 After cutover, any leftover `RATE_LIMIT` KV namespace in the Cloudflare
 account is unused and can be cleaned up manually.
 
-Rolling back past Durable Object class lifecycle migration `v2` may be
-blocked: Cloudflare treats that migration as a durable class lifecycle
-change, so a later deploy cannot simply drop `RateLimiter`. Keep the
-`v2` tag in `wrangler.jsonc` on subsequent deploys.
+Rolling back past Durable Object class lifecycle migration `v2` is
+blocked: Cloudflare does not allow a rollback to cross a Durable Object
+class lifecycle change. A later normal deploy can still delete a class
+with a `deleted_classes` migration, which drops that class's stored
+data. Keep the `v2` tag in `wrangler.jsonc` on subsequent deploys.
 
 ## 2. Build and deploy
 
 `dist/` must exist before deploying — the Worker uploads it as assets.
+
+Preferred path: dispatch the manual **Deploy Worker** GitHub Actions
+workflow (below). Local `bun run deploy:worker` remains the fallback.
 
 ```bash
 bun install          # install with the pinned Bun runtime
@@ -61,6 +65,35 @@ bun run deploy:worker # Worker + assets; prints the workers.dev URL
 Redeploys repeat these commands. Front- and backend ship
 together, so the protocol version (`ROOM_PROTOCOL_VERSION` in
 `shared/room.ts`, currently 5) always matches on both sides.
+
+The first deploy of `main` carrying `#75` applies Durable Object
+migration `v2` (`new_sqlite_classes: ["RateLimiter"]`).
+
+### GitHub Actions (manual)
+
+Repository secrets (Settings → Secrets and variables → Actions):
+
+- **Required:** `CLOUDFLARE_API_TOKEN`
+- **Required:** `CLOUDFLARE_ACCOUNT_ID`
+
+Minimum Cloudflare API token permissions (Durable Objects have no
+separate roles; they inherit access from the Worker that implements
+them):
+
+- Account-owned API token (recommended granular model): Workers
+  **Editor** scoped to the `tenbou-rooms` Worker, or at the Workers
+  product scope.
+- Legacy API token: `Account: Workers Scripts: Edit`.
+- No KV, R2, D1, or Zone Routes permissions are needed for deploying
+  `tenbou-rooms` as currently configured.
+
+Trigger: Actions → **Deploy Worker** → **Run workflow** → select branch
+`main` (other branches fail fast) → **Run workflow**. The job runs
+`bun install --frozen-lockfile`, `bun run test`, `bun run lint`, and
+`bun run build` before `bun run deploy:worker`. Concurrency uses
+`cancel-in-progress: false` so an in-flight Durable Object migration is
+never canceled mid-deploy. **Live Gate** stays a separate manual step
+so deploys do not spend the 10/IP/hour room quota automatically.
 
 ## 3. Verify
 
@@ -80,7 +113,7 @@ sanma seeded via API, Lobby → Compass sync, a Pen-holder write landing
 on every Client, plus the protocol refusals):
 
 ```bash
-bun run test:live    # or dispatch the "Live Gate (manual)" workflow
+bun run test:live    # or dispatch the "Live Gate" workflow
                    # override target with LIVE_BASE_URL=...
 ```
 
