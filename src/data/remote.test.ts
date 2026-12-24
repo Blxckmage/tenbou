@@ -21,6 +21,12 @@ import {
   roomLink,
   type RoomRepository,
 } from "./remote";
+import {
+  acquireRoomRepository,
+  releaseRoomRepository,
+  resetRoomSession,
+  retainRoomRepository,
+} from "./roomSession";
 
 const game: Game = {
   bottomWind: "1",
@@ -86,6 +92,7 @@ function memoryExpiry(): RoomExpiryStore {
 class FakeWebSocket {
   static CONNECTING = 0;
   static OPEN = 1;
+  static CLOSING = 2;
   static CLOSED = 3;
 
   readyState = FakeWebSocket.CONNECTING;
@@ -129,13 +136,27 @@ class FakeWebSocket {
   }
 
   close() {
-    this.readyState = FakeWebSocket.CLOSED;
-    const connected = (peers.get(this.code) ?? []).filter(
-      (socket) => socket !== this.serverSocket,
-    );
-    peers.set(this.code, connected);
-    void this.server?.disconnect(this.serverSocket);
-    this.onclose?.();
+    const finish = () => {
+      if (this.readyState === FakeWebSocket.CLOSED) {
+        return;
+      }
+      this.readyState = FakeWebSocket.CLOSED;
+      const connected = (peers.get(this.code) ?? []).filter(
+        (socket) => socket !== this.serverSocket,
+      );
+      peers.set(this.code, connected);
+      void this.server?.disconnect(this.serverSocket);
+      this.onclose?.();
+    };
+    // Browser WebSocket.close() is asynchronous: the socket stays live on
+    // the server until the close handshake finishes. Tests that need that
+    // race set closeDelayMs; others keep the historical synchronous close.
+    if (closeDelayMs > 0) {
+      this.readyState = FakeWebSocket.CLOSING;
+      setTimeout(finish, closeDelayMs);
+      return;
+    }
+    finish();
   }
 
   get roomCode(): string {
@@ -144,6 +165,7 @@ class FakeWebSocket {
 }
 
 const connections: FakeWebSocket[] = [];
+let closeDelayMs = 0;
 
 // A real drop: the socket closes, the server releases its Pen, and the Client
 // gets onclose. No repository method is called, so no retry is forced yet.
@@ -223,6 +245,7 @@ function expireRoom(code: string): void {
 
 beforeEach(() => {
   now = 0;
+  closeDelayMs = 0;
   servers.clear();
   silentlyAdvanced.clear();
   peers.clear();
@@ -233,6 +256,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  closeDelayMs = 0;
+  resetRoomSession();
   for (const repository of opened) {
     repository.close();
   }
@@ -1080,4 +1105,143 @@ describe("Seats at the repository seam", () => {
       expect(client.getSeats()).toEqual([{ clientId: "phone-1", seat: "1" }]),
     );
   });
+
+  it("drops the scorer with seat-taken when Calculator opens a second socket that is still closing (#74)", async () => {
+    createRoom("ABCDEF");
+    const seated: RoomRepository[] = [];
+    for (const seat of ["1", "2", "3", "4"] as const) {
+      const client = connect("ABCDEF", seat);
+      expect(await Effect.runPromise(client.getGame("ABCDEF"))).toEqual(
+        Option.some(game),
+      );
+      seated.push(client);
+    }
+    const room = seated[0];
+    const originalId = room.getPen().clientId;
+    expect(originalId).not.toBe(null);
+
+    // Real browser sockets stay live until the close handshake finishes.
+    closeDelayMs = 150;
+
+    // The pre-fix page lifecycle: Compass closes, Calculator opens a new
+    // repository, then Room remounts with a third while that close is live.
+    room.close();
+    const calculator = connect("ABCDEF");
+    expect(await Effect.runPromise(calculator.getGame("ABCDEF"))).toEqual(
+      Option.some(game),
+    );
+    calculator.close();
+    const returning = connect("ABCDEF", "1");
+    expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(
+      Option.some(game),
+    );
+    await vi.waitFor(() =>
+      expect(returning.getStatus()).toEqual({ t: "seat-taken" }),
+    );
+    expect(returning.getPen().clientId).not.toBe(originalId);
+  });
+
+  it.each([
+    {
+      name: "4p",
+      initial: game,
+      otherSeats: ["2", "3", "4"] as const,
+      scored: { ...game, scores: [30000, 24000, 21000, 25000] },
+    },
+    {
+      name: "3p loss",
+      initial: {
+        ...game,
+        scores: [35000, 35000, 35000],
+        riichi: [false, false, false],
+        settings: { ...DefaultSettings, sanma: "loss" as const },
+      },
+      otherSeats: ["2", "3"] as const,
+      scored: {
+        ...game,
+        scores: [40000, 33000, 32000],
+        riichi: [false, false, false],
+        settings: { ...DefaultSettings, sanma: "loss" as const },
+      },
+    },
+    {
+      name: "3p bisection",
+      initial: {
+        ...game,
+        scores: [35000, 35000, 35000],
+        riichi: [false, false, false],
+        settings: { ...DefaultSettings, sanma: "bisection" as const },
+      },
+      otherSeats: ["2", "3"] as const,
+      scored: {
+        ...game,
+        scores: [40000, 33000, 32000],
+        riichi: [false, false, false],
+        settings: { ...DefaultSettings, sanma: "bisection" as const },
+      },
+    },
+  ])(
+    "keeps the scoring Client seated after Calculator return on $name (#74)",
+    async ({ initial, otherSeats, scored }) => {
+      createRoom("ABCDEF", initial);
+      const room = acquireRoomRepository("ABCDEF", "1");
+      opened.push(room);
+      retainRoomRepository(room);
+      expect(await Effect.runPromise(room.getGame("ABCDEF"))).toEqual(
+        Option.some(initial),
+      );
+      const originalId = room.getPen().clientId;
+      expect(originalId).not.toBe(null);
+      await vi.waitFor(() =>
+        expect(room.getSeats()).toContainEqual({
+          clientId: originalId,
+          seat: "1",
+        }),
+      );
+
+      for (const seat of otherSeats) {
+        const other = connect("ABCDEF", seat);
+        expect(await Effect.runPromise(other.getGame("ABCDEF"))).toEqual(
+          Option.some(initial),
+        );
+      }
+      const socketsAfterJoin = connections.length;
+
+      // Browser close is asynchronous; a second socket opened in that
+      // window is the seat-taken failure above. Sharing must keep this one.
+      closeDelayMs = 150;
+
+      // Compass unmounts, Calculator mounts: React renders the next route
+      // before the previous cleanup, then retains the shared repository.
+      const calculator = acquireRoomRepository("ABCDEF");
+      releaseRoomRepository(room);
+      retainRoomRepository(calculator);
+      await Promise.resolve();
+      expect(calculator).toBe(room);
+      expect(connections.length).toBe(socketsAfterJoin);
+      await Effect.runPromise(calculator.setGame("ABCDEF", scored));
+      await vi.waitFor(async () =>
+        expect(await Effect.runPromise(calculator.getGame("ABCDEF"))).toEqual(
+          Option.some(scored),
+        ),
+      );
+
+      // Calculator unmounts, Compass remounts with the saved Seat.
+      const returning = acquireRoomRepository("ABCDEF", "1");
+      releaseRoomRepository(calculator);
+      retainRoomRepository(returning);
+      await Promise.resolve();
+      expect(returning).toBe(room);
+      expect(connections.length).toBe(socketsAfterJoin);
+      expect(returning.getStatus()).toEqual({ t: "connected" });
+      expect(returning.getPen().clientId).toBe(originalId);
+      expect(returning.getSeats()).toContainEqual({
+        clientId: originalId,
+        seat: "1",
+      });
+      expect(await Effect.runPromise(returning.getGame("ABCDEF"))).toEqual(
+        Option.some(scored),
+      );
+    },
+  );
 });

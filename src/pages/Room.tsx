@@ -7,7 +7,12 @@ import { useNavigate, useParams } from "react-router-dom";
 import { isRoomCode, nicknameOf, type Wind } from "../../shared/room";
 import Button from "../components/Button";
 import { SeatLobby } from "../components/home/SeatLobby";
-import { remoteRepository } from "../data/remote";
+import {
+  acquireRoomRepository,
+  closeRoomRepository,
+  releaseRoomRepository,
+  retainRoomRepository,
+} from "../data/roomSession";
 import { readDeviceNickname } from "../lib/nickname";
 import { isValidWind, readDeviceSeat, seatCountForScores,writeDeviceSeat } from "../lib/seat";
 import { type CompassState } from "../lib/states";
@@ -30,8 +35,14 @@ function RoomView({ code }: { code: string }) {
     const saved = readDeviceSeat();
     return saved && isValidWind(saved) ? saved : undefined;
   });
-  const repository = useMemo(() => remoteRepository(code, proposedSeat), [code, proposedSeat]);
-  useEffect(() => () => repository.close(), [repository]);
+  const repository = useMemo(
+    () => acquireRoomRepository(code, proposedSeat),
+    [code, proposedSeat],
+  );
+  useEffect(() => {
+    retainRoomRepository(repository);
+    return () => releaseRoomRepository(repository);
+  }, [repository]);
   const status = repository.useStatus();
   const seatAssignments = repository.useSeats();
   const presence = repository.usePresence();
@@ -147,7 +158,7 @@ function RoomView({ code }: { code: string }) {
         roomCode={code}
         playerSeat={playerSeat}
         onLeave={() => {
-          repository.close();
+          closeRoomRepository(repository);
           const state: CompassState = { t: "load", id: "$tools" };
           void navigate("/compass", { state, replace: true });
         }}
