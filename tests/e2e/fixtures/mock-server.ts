@@ -3,7 +3,8 @@ import type { Page, WebSocketRoute } from '@playwright/test';
 // A fake Room server speaking the real room protocol (shared/room.ts),
 // intercepted with page.routeWebSocket so the app under test runs its
 // real remoteRepository against it. Configure the fake Room (occupied
-// Seats, a seat-taken race) from the test, in Node, before navigating.
+// Seats, a seat-taken race, delayed close) from the test, in Node,
+// before navigating.
 
 interface OtherClient {
   clientId: string;
@@ -11,7 +12,32 @@ interface OtherClient {
   seat: string;
 }
 
-const GAME = {
+interface LiveSocket {
+  ws: WebSocketRoute;
+  clientId: string | null;
+  nickname: string;
+}
+
+interface HelloMessage {
+  t: string;
+  seat?: string;
+  nickname?: string;
+  clientId?: string;
+  token?: string;
+}
+
+interface GameState {
+  bottomWind: string;
+  round: number;
+  roundWind: string;
+  repeats: number;
+  scores: number[];
+  riichiSticks: number;
+  riichi: boolean[];
+  settings: Record<string, unknown>;
+}
+
+const GAME: GameState = {
   bottomWind: '1',
   round: 1,
   roundWind: '1',
@@ -42,22 +68,41 @@ const GAME = {
 
 export class MockRoomServer {
   private others: OtherClient[] = [];
-  private mySeat: string | null = null;
-  private myNickname = 'Tester';
+  private game: GameState = cloneGame(GAME);
   private penHolder: string | null = null;
-  private scores: number[] = [...GAME.scores];
-  private readonly clientId = 'phone-1';
-  // Protocol 5 welcome carries a rebind token; the mock mints a stable
-  // one so the real Client can store the pair.
-  private readonly token = '00'.repeat(16);
+  private version = 0;
+  private nextClient = 1;
+  private readonly tokens = new Map<string, string>();
+  private readonly seats = new Map<string, string>();
+  private readonly nicknames = new Map<string, string>();
+  private sockets: LiveSocket[] = [];
 
   // When true, the next seat proposal is refused as seat-taken, as if
   // another Client claimed the Seat in the gap between render and hello.
   rejectNextSeatClaim = false;
 
+  // Browser WebSocket.close() is asynchronous. A positive delay keeps the
+  // closing ClientId live so a racing hello is refused rebind (#74).
+  closeDelayMs = 0;
+
   // Distinct per-Seat scores so a test can tell Seats apart on the Compass.
   withScores(scores: number[]): MockRoomServer {
-    this.scores = [...scores];
+    this.game = { ...this.game, scores: [...scores] };
+    return this;
+  }
+
+  withSanma(mode: 'loss' | 'bisection'): MockRoomServer {
+    this.game = {
+      ...this.game,
+      scores: this.game.scores.slice(0, 3),
+      riichi: this.game.riichi.slice(0, 3),
+      settings: { ...this.game.settings, sanma: mode },
+    };
+    return this;
+  }
+
+  withCloseDelay(ms: number): MockRoomServer {
+    this.closeDelayMs = ms;
     return this;
   }
 
@@ -67,6 +112,10 @@ export class MockRoomServer {
       nickname: `Player${seat}`,
       seat,
     }));
+    for (const other of this.others) {
+      this.seats.set(other.clientId, other.seat);
+      this.nicknames.set(other.clientId, other.nickname);
+    }
     return this;
   }
 
@@ -75,73 +124,206 @@ export class MockRoomServer {
   }
 
   private handle(ws: WebSocketRoute): void {
+    const live: LiveSocket = { ws, clientId: null, nickname: 'Tester' };
+    this.sockets.push(live);
+    ws.onClose(() => this.drop(live));
     ws.onMessage((raw) => {
-      const message = JSON.parse(raw.toString()) as { t: string; seat?: string; nickname?: string };
+      const message = JSON.parse(raw.toString()) as HelloMessage & {
+        game?: GameState;
+      };
       if (message.t === 'hello') {
-        this.onHello(ws, message);
+        this.onHello(live, message);
       } else if (message.t === 'acquire' || message.t === 'takeover') {
-        this.penHolder = this.clientId;
-        this.sendState(ws);
+        this.penHolder = live.clientId;
+        this.broadcastState();
       } else if (message.t === 'release') {
         this.penHolder = null;
-        this.send(ws, { t: 'pen', holder: null });
+        this.broadcast({ t: 'pen', holder: null });
       } else if (message.t === 'mutate' || message.t === 'one-tap') {
-        this.sendState(ws);
+        if (message.game) {
+          this.game = cloneGame(message.game);
+        }
+        this.version += 1;
+        this.broadcastState();
       }
       // heartbeat and anything else: no reply, like the real server.
     });
   }
 
-  private onHello(ws: WebSocketRoute, message: { seat?: string; nickname?: string }): void {
+  private drop(live: LiveSocket): void {
+    const finish = () => {
+      this.sockets = this.sockets.filter((socket) => socket !== live);
+      if (live.clientId == null) {
+        return;
+      }
+      this.seats.delete(live.clientId);
+      if (this.penHolder === live.clientId) {
+        this.penHolder = null;
+      }
+      this.broadcastPresence();
+      this.broadcastSeats();
+    };
+    if (this.closeDelayMs > 0) {
+      setTimeout(finish, this.closeDelayMs);
+      return;
+    }
+    finish();
+  }
+
+  private onHello(live: LiveSocket, message: HelloMessage): void {
+    const rebound = this.rebind(live, message);
+    live.clientId = rebound;
+    if (message.nickname) {
+      live.nickname = message.nickname;
+      this.nicknames.set(rebound, message.nickname);
+    }
+    const token = this.tokenFor(rebound);
     // Mirror the real server: welcome rides the first hello, not socket
     // open (an open-time welcome never reaches a real Client).
-    this.send(ws, { t: 'welcome', clientId: this.clientId, token: this.token });
-    if (message.nickname) {
-      this.myNickname = message.nickname;
-    }
+    this.send(live.ws, { t: 'welcome', clientId: rebound, token });
     if (message.seat) {
       const taken =
-        this.rejectNextSeatClaim || this.others.some((o) => o.seat === message.seat);
+        this.rejectNextSeatClaim ||
+        [...this.seats.entries()].some(
+          ([owner, seat]) => owner !== rebound && seat === message.seat,
+        );
       this.rejectNextSeatClaim = false;
       if (taken) {
         // Mirror the real server (#47): seats, then state+version, then the
         // error — a refused Client still resyncs its Game.
-        this.sendSeats(ws);
-        this.sendState(ws);
-        this.send(ws, { t: 'error', code: 'seat-taken' });
+        this.sendSeats(live.ws);
+        this.sendState(live.ws);
+        this.send(live.ws, { t: 'error', code: 'seat-taken' });
         return;
       }
-      this.mySeat = message.seat;
+      this.seats.set(rebound, message.seat);
     }
-    this.send(ws, {
-      t: 'presence',
-      clients: [
-        ...this.others.map((o) => ({ clientId: o.clientId, nickname: o.nickname })),
-        { clientId: this.clientId, nickname: this.myNickname },
-      ],
+    this.broadcastPresence();
+    this.broadcastSeats();
+    this.sendState(live.ws);
+  }
+
+  // The rebind is honoured only when the presented pair matches and no
+  // other live socket still holds that ClientId — the #74 race window.
+  private rebind(live: LiveSocket, message: HelloMessage): string {
+    const presented = message.clientId;
+    if (
+      presented &&
+      message.token &&
+      this.tokens.get(presented) === message.token &&
+      !this.sockets.some(
+        (socket) =>
+          socket !== live && socket.clientId === presented,
+      )
+    ) {
+      return presented;
+    }
+    return this.mintClientId();
+  }
+
+  private mintClientId(): string {
+    let id = `phone-${this.nextClient}`;
+    while (
+      this.tokens.has(id) ||
+      this.seats.has(id) ||
+      this.others.some((other) => other.clientId === id)
+    ) {
+      this.nextClient += 1;
+      id = `phone-${this.nextClient}`;
+    }
+    this.nextClient += 1;
+    return id;
+  }
+
+  private tokenFor(clientId: string): string {
+    const existing = this.tokens.get(clientId);
+    if (existing) {
+      return existing;
+    }
+    // Protocol 5 welcome carries a rebind token; the mock mints a stable
+    // one per ClientId so the real Client can store the pair.
+    const token = clientId.replace(/\D/g, '').padStart(32, '0');
+    this.tokens.set(clientId, token);
+    return token;
+  }
+
+  private connectedClients(): { clientId: string; nickname: string }[] {
+    const live = this.sockets
+      .filter((socket) => socket.clientId != null)
+      .map((socket) => ({
+        clientId: socket.clientId!,
+        nickname: this.nicknames.get(socket.clientId!) ?? socket.nickname,
+      }));
+    return [
+      ...this.others.map((other) => ({
+        clientId: other.clientId,
+        nickname: other.nickname,
+      })),
+      ...live,
+    ];
+  }
+
+  private broadcastPresence(): void {
+    this.broadcast({ t: 'presence', clients: this.connectedClients() });
+  }
+
+  private broadcastSeats(): void {
+    this.broadcast({
+      t: 'seats',
+      seats: [...this.seats.entries()].map(([clientId, seat]) => ({
+        clientId,
+        seat,
+      })),
     });
-    this.sendSeats(ws);
-    this.sendState(ws);
+  }
+
+  private broadcastState(): void {
+    for (const socket of this.sockets) {
+      if (socket.clientId != null) {
+        this.sendState(socket.ws);
+      }
+    }
   }
 
   private sendSeats(ws: WebSocketRoute): void {
     this.send(ws, {
       t: 'seats',
-      seats: [
-        ...this.others.map((o) => ({ clientId: o.clientId, seat: o.seat })),
-        ...(this.mySeat ? [{ clientId: this.clientId, seat: this.mySeat }] : []),
-      ],
+      seats: [...this.seats.entries()].map(([clientId, seat]) => ({
+        clientId,
+        seat,
+      })),
     });
   }
 
   private sendState(ws: WebSocketRoute): void {
-    this.send(ws, { t: 'version', version: 0 });
-    this.send(ws, { t: 'state', game: { ...GAME, scores: this.scores }, pen: this.penHolder });
+    this.send(ws, { t: 'version', version: this.version });
+    this.send(ws, {
+      t: 'state',
+      game: cloneGame(this.game),
+      pen: this.penHolder,
+    });
+  }
+
+  private broadcast(message: unknown): void {
+    for (const socket of this.sockets) {
+      if (socket.clientId != null) {
+        this.send(socket.ws, message);
+      }
+    }
   }
 
   private send(ws: WebSocketRoute, message: unknown): void {
     ws.send(JSON.stringify(message));
   }
+}
+
+function cloneGame(game: GameState): GameState {
+  return {
+    ...game,
+    scores: [...game.scores],
+    riichi: [...game.riichi],
+    settings: { ...game.settings },
+  };
 }
 
 export function createMockServer(): MockRoomServer {
