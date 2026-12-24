@@ -12,12 +12,14 @@ export default function Tile({
   rotate = false,
   fit = false,
   dealer = false,
+  dimmed = false,
 }: {
   tile: TileCode | "00";
   small?: boolean;
   rotate?: boolean;
   fit?: boolean;
   dealer?: boolean;
+  dimmed?: boolean;
 }) {
   const theme = useTheme();
   const [showTileName] = useLocalStorage("showTileName");
@@ -58,6 +60,9 @@ export default function Tile({
       className={clsx(
         "relative flex flex-col items-center justify-center overflow-hidden",
         brightTiles === "true" && !dealer ? "bright-tile-face" : "",
+        brightTiles === "true" && !dealer && dimmed
+          ? "bright-tile-face-disabled"
+          : "",
         fit
           ? "h-full w-full"
           : small

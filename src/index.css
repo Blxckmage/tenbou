@@ -123,9 +123,27 @@ html[data-theme="dark"] .github-corner {
   filter: var(--dealer-tile-filter);
 }
 
+.riichi-counter-ink {
+  color: var(--riichi);
+}
+
+html[data-theme="dark"] .riichi-counter-ink {
+  color: #f28a78;
+}
+
 html[data-theme="dark"] .bright-tile-face {
   background-color: #fafbf8;
   color: #14191a;
+}
+
+html[data-theme="dark"] .bright-tile-face-disabled {
+  background-color: #181f1e;
+  color: #adbab7;
+}
+
+html[data-theme="dark"] .bright-tile-face-disabled img {
+  opacity: 0.4;
+  filter: grayscale(1);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -33,7 +33,14 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
   const fit = size != null;
 
   const face = (
-    <Tile tile={tile} small={small} rotate={rotate} fit={fit} dealer={red} />
+    <Tile
+      tile={tile}
+      small={small}
+      rotate={rotate}
+      fit={fit}
+      dealer={red}
+      dimmed={disabled}
+    />
   );
 
   const tone = disabled
