@@ -217,10 +217,17 @@ function CompassWithGame({
     penBannerLabel != null ? (
       <div
         data-pen-banner
-        className="flex shrink-0 items-center justify-between gap-2 border-b border-rule bg-surface px-3 py-1 text-sm text-ink"
+        className={clsx(
+          "flex shrink-0 items-center justify-between gap-2 bg-surface px-3 py-1 text-sm text-ink",
+          !fourWay && "border-b border-rule",
+        )}
       >
         <span className="min-w-0 truncate">{penBannerLabel}</span>
-        <Button small onClick={handleTakeOver}>
+        <Button
+          small
+          className="!w-auto shrink-0 px-3 whitespace-nowrap"
+          onClick={handleTakeOver}
+        >
           {t("pen.takeOver")}
         </Button>
       </div>
@@ -344,11 +351,21 @@ function CompassWithGame({
                   ? clsx(
                       "absolute right-0 left-0 flex justify-center",
                       penBanner ? "top-12" : "top-0",
-                      roomCode && !penBanner && "portrait:pl-[5.75rem]",
+                      roomCode && !penBanner && "portrait:pl-[4.75rem]",
                     )
                   : slot.position === 1
-                    ? "absolute top-1/2 right-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
-                    : "absolute top-1/2 left-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
+                    ? clsx(
+                        "absolute top-1/2 right-0 -translate-y-1/2 portrait:translate-y-0",
+                        penBanner
+                          ? "portrait:top-36 portrait:bottom-32"
+                          : "portrait:top-32 portrait:bottom-32",
+                      )
+                    : clsx(
+                        "absolute top-1/2 left-0 -translate-y-1/2 portrait:translate-y-0",
+                        penBanner
+                          ? "portrait:top-36 portrait:bottom-32"
+                          : "portrait:top-32 portrait:bottom-32",
+                      )
             }
           >
             <div
@@ -372,6 +389,7 @@ function CompassWithGame({
                   game={game}
                   ownSeat={slot.position === 0}
                   markOwnSeat={slot.position === 0}
+                  compact={Boolean(roomCode) && slot.position === 2}
                   playerLabel={nicknameForSeat(slot.ix)}
                   onScoreClick={() => setScoreUpdater(slot.ix)}
                   onTileClick={() => setWinner(slot.ix)}
@@ -551,6 +569,7 @@ function ScoreDisplayInCompass({
   tileFirst = false,
   ownSeat = false,
   markOwnSeat = false,
+  compact = false,
   onScoreClick,
   onTileClick,
   onRiichiClick,
@@ -563,6 +582,7 @@ function ScoreDisplayInCompass({
   tileFirst?: boolean;
   ownSeat?: boolean;
   markOwnSeat?: boolean;
+  compact?: boolean;
   onScoreClick?: () => void;
   onTileClick?: () => void;
   onRiichiClick?: () => void;
@@ -580,6 +600,7 @@ function ScoreDisplayInCompass({
       seatWind={nextWind(bottomWind, ix, settings.sanma != null)}
       ownSeat={ownSeat}
       markOwnSeat={markOwnSeat}
+      compact={compact}
       onScoreClick={onScoreClick}
       onTileClick={onTileClick}
       onRiichiClick={onRiichiClick}

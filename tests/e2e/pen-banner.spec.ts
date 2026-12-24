@@ -194,6 +194,9 @@ test.describe('Pen banner clearance', () => {
           'Pen held by Holder',
         );
         await assertBannerClear(viewer);
+        if (layout === 'four-way' && viewport.width === 390) {
+          await assertFourWaySeatClearance(viewer);
+        }
         await viewer.getByRole('button', { name: 'Take over', exact: true }).click();
         await expect(viewer.locator('[data-pen-banner]')).toHaveCount(0);
         await expect(holder.locator('[data-pen-banner]')).toContainText(
@@ -218,9 +221,136 @@ test.describe('Pen banner clearance', () => {
           'Viewer took the Pen',
         );
         await assertBannerClear(holder);
+        if (layout === 'four-way' && viewport.width === 390) {
+          await assertFourWaySeatClearance(holder);
+        }
         await holder.getByRole('button', { name: 'Take over', exact: true }).click();
         await expect(holder.locator('[data-pen-banner]')).toHaveCount(0);
       });
     }
   }
+
+  for (const topScore of [23000, 100000, -10000] as const) {
+    test(`four-way portrait Room keeps ${topScore} unclipped at 390x844`, async ({
+      browser,
+    }) => {
+      const mockServer = createMockServer()
+        .withScores([21000, 22000, topScore, 24000])
+        .withOccupiedSeats('2', '3', '4');
+      const page = await openClient(browser, mockServer, {
+        nickname: 'Tester',
+        seat: '1',
+        fourWay: true,
+        viewport: { width: 390, height: 844 },
+      });
+      await expect(
+        page.getByRole('button', { name: String(topScore), exact: true }),
+      ).toBeVisible({ timeout: 5000 });
+      await assertTopSeatUnclipped(page, String(topScore));
+    });
+  }
 });
+
+async function assertTopSeatUnclipped(page: Page, score: string): Promise<void> {
+  const metrics = await page.evaluate((scoreText: string) => {
+    const box = (el: Element | null) => {
+      if (el == null) {
+        return null;
+      }
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    const overlap = (
+      a: { x: number; y: number; width: number; height: number } | null,
+      b: { x: number; y: number; width: number; height: number } | null,
+    ) => {
+      if (a == null || b == null) {
+        return 0;
+      }
+      const x = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+      const y = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+      return x * y;
+    };
+    const scoreButton = Array.from(document.querySelectorAll('button')).find(
+      (button) =>
+        button.textContent?.trim() === scoreText &&
+        button.getBoundingClientRect().top < 120,
+    ) as HTMLButtonElement | undefined;
+    const seat = scoreButton?.closest('.rotate-180') ?? scoreButton?.parentElement;
+    const tile = seat?.querySelector('button.interactive-tile') ?? null;
+    const riichi = seat?.querySelector('button[data-riichi]') ?? null;
+    const dice = seat?.querySelector('span.font-mono') ?? null;
+    const chip =
+      Array.from(document.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'ABCDEF',
+      ) ?? null;
+    const scoreBox = box(scoreButton ?? null);
+    return {
+      scrollWidth: scoreButton?.scrollWidth ?? null,
+      clientWidth: scoreButton?.clientWidth ?? null,
+      score: scoreBox,
+      tile: box(tile),
+      riichi: box(riichi),
+      dice: box(dice),
+      chip: box(chip),
+      overlaps: {
+        scoreVsTile: overlap(scoreBox, box(tile)),
+        scoreVsRiichi: overlap(scoreBox, box(riichi)),
+        scoreVsDice: overlap(scoreBox, box(dice)),
+        scoreVsChip: overlap(scoreBox, box(chip)),
+        tileVsChip: overlap(box(tile), box(chip)),
+      },
+    };
+  }, score);
+
+  expect(metrics.scrollWidth, `${score} scrollWidth`).not.toBeNull();
+  expect(metrics.clientWidth, `${score} clientWidth`).not.toBeNull();
+  expect(metrics.scrollWidth!).toBeLessThanOrEqual(metrics.clientWidth!);
+  expect(metrics.overlaps.scoreVsTile, `${score} vs wind tile`).toBe(0);
+  expect(metrics.overlaps.scoreVsRiichi, `${score} vs Riichi`).toBe(0);
+  expect(metrics.overlaps.scoreVsDice, `${score} vs dice`).toBe(0);
+  expect(metrics.overlaps.scoreVsChip, `${score} vs ABCDEF`).toBe(0);
+  expect(metrics.overlaps.tileVsChip, `wind tile vs ABCDEF`).toBe(0);
+}
+
+async function assertFourWaySeatClearance(page: Page): Promise<void> {
+  const boxes = await page.evaluate(() => {
+    const box = (el: Element | null) => {
+      if (el == null) {
+        return null;
+      }
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    const layout = document.querySelector('[data-compass-layout="four-way"]');
+    const seats = Array.from(layout?.children ?? []).filter((el) =>
+      el.className.includes('absolute'),
+    );
+    const top = seats.find(
+      (el) =>
+        el.className.includes('justify-center') &&
+        (el.className.includes('top-12') || el.className.includes('top-0')) &&
+        !el.className.includes('z-30'),
+    );
+    const bottom = seats.find((el) => el.className.includes('bottom-0'));
+    const right = seats.find((el) => el.className.includes('right-0') && el.className.includes('top-1/2'));
+    const left = seats.find((el) => el.className.includes('left-0') && el.className.includes('top-1/2'));
+    return {
+      top: box(top ?? null),
+      bottom: box(bottom ?? null),
+      left: box(left ?? null),
+      right: box(right ?? null),
+      center: box(document.querySelector('[data-1c1]')),
+    };
+  });
+
+  for (const [name, box] of Object.entries(boxes)) {
+    expect(box, `${name} box`).not.toBeNull();
+  }
+  expect(overlapPx(boxes.top!, boxes.left!), 'top vs left seat').toBe(0);
+  expect(overlapPx(boxes.top!, boxes.right!), 'top vs right seat').toBe(0);
+  expect(overlapPx(boxes.left!, boxes.bottom!), 'left vs bottom seat').toBe(0);
+  expect(overlapPx(boxes.right!, boxes.bottom!), 'right vs bottom seat').toBe(0);
+  expect(overlapPx(boxes.left!, boxes.center!), 'left vs center card').toBe(0);
+  expect(overlapPx(boxes.right!, boxes.center!), 'right vs center card').toBe(0);
+}

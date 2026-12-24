@@ -17,6 +17,7 @@ export default function ScoreDisplay({
   riichi = false,
   ownSeat = false,
   markOwnSeat = false,
+  compact = false,
   onScoreClick,
   onTileClick,
   onRiichiClick,
@@ -31,6 +32,7 @@ export default function ScoreDisplay({
   riichi?: boolean;
   ownSeat?: boolean;
   markOwnSeat?: boolean;
+  compact?: boolean;
   onScoreClick?: () => void;
   onTileClick?: () => void;
   onRiichiClick?: () => void;
@@ -38,7 +40,8 @@ export default function ScoreDisplay({
 }) {
   const { t } = useTranslation();
   const portrait = useMediaQuery({ query: "(orientation: portrait)" });
-  const tileSize = portrait ? (vertical ? 60 : 64) : 56;
+  const narrow = compact && !vertical && portrait;
+  const tileSize = portrait ? (vertical ? 60 : narrow ? 52 : 64) : 56;
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -82,7 +85,9 @@ export default function ScoreDisplay({
             "border-rule text-center text-sm font-medium portrait:text-base md:text-lg lg:text-2xl",
             vertical
               ? "h-40 min-h-16 border px-1 py-4 text-sm portrait:w-11 landscape:w-12 lg:h-80 lg:w-16"
-              : "min-h-12 min-w-16 self-stretch px-2 py-1.5",
+              : narrow
+                ? "min-h-12 min-w-12 self-stretch px-0.5 py-1 text-xs"
+                : "min-h-12 min-w-16 self-stretch px-2 py-1.5",
             riichi
               ? "border border-rule bg-riichi text-riichi-ink"
               : "border border-rule bg-riichi-rest text-riichi-rest-ink",
@@ -112,7 +117,9 @@ export default function ScoreDisplay({
                 "flex w-fit portrait:h-full portrait:justify-between portrait:gap-2 portrait:p-1 landscape:h-full landscape:justify-between landscape:p-1.5 lg:px-4 lg:py-2",
                 tileFirst ? "portrait:flex-col-reverse landscape:flex-col" : "flex-col",
               )
-            : "flex min-h-12 w-full min-w-0 flex-row p-1.5 lg:px-2 lg:py-2",
+            : narrow
+              ? "flex min-h-12 w-full min-w-0 flex-row p-1"
+              : "flex min-h-12 w-full min-w-0 flex-row p-1.5 lg:px-2 lg:py-2",
           "items-center justify-between",
           ownSeat && !vertical ? "bg-own-seat" : "bg-surface",
         )}
@@ -120,7 +127,7 @@ export default function ScoreDisplay({
         <span
           className={clsx(
             "flex flex-col items-center justify-center font-mono text-[13px] font-semibold leading-none tabular-nums text-muted portrait:text-sm",
-            vertical ? "gap-0.5" : "w-8",
+            vertical ? "gap-0.5" : narrow ? "w-5 text-[11px] portrait:text-[11px]" : "w-8",
           )}
         >
           {dices.map((x) => (
@@ -132,7 +139,7 @@ export default function ScoreDisplay({
         <div
           className={clsx(
             "flex min-w-0 flex-col items-center justify-center",
-            vertical ? "gap-1" : "flex-1 px-1",
+            vertical ? "gap-1" : narrow ? "flex-1 px-0.5" : "flex-1 px-1",
           )}
         >
           {playerLabel ? (
@@ -154,7 +161,9 @@ export default function ScoreDisplay({
                 ? "h-44 w-12 text-[30px] leading-none portrait:text-[40px] lg:w-20"
                 : ownSeat
                   ? "min-h-14 w-auto max-w-full px-1 text-[40px] leading-none portrait:text-[52px] lg:h-20 lg:text-[48px]"
-                  : "min-h-12 w-auto max-w-full px-1 text-[32px] leading-none portrait:text-[48px] lg:h-16 lg:text-[40px]",
+                  : narrow
+                    ? "min-h-12 w-auto max-w-full px-0.5 text-[32px] leading-none"
+                    : "min-h-12 w-auto max-w-full px-1 text-[32px] leading-none portrait:text-[48px] lg:h-16 lg:text-[40px]",
             )}
             onClick={onScoreClick}
           >
