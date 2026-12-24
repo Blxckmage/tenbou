@@ -25,7 +25,6 @@ Also includes a reference for yaku and scoring.
 
 - Automatic score transfers with calculator
 - Riichi sticks and repeat sticks
-- Exhaustive and abortive draws
 - Sanma compass
 
 ### Reference
