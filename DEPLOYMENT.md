@@ -74,9 +74,7 @@ migration `v2` (`new_sqlite_classes: ["RateLimiter"]`).
 Repository secrets (Settings → Secrets and variables → Actions):
 
 - **Required:** `CLOUDFLARE_API_TOKEN`
-- **Optional / recommended:** `CLOUDFLARE_ACCOUNT_ID` — required if the
-  token can access multiple accounts or does not have Account Settings
-  Read.
+- **Required:** `CLOUDFLARE_ACCOUNT_ID`
 
 Minimum Cloudflare API token permissions (Durable Objects have no
 separate roles; they inherit access from the Worker that implements
@@ -85,8 +83,7 @@ them):
 - Account-owned API token (recommended granular model): Workers
   **Editor** scoped to the `tenbou-rooms` Worker, or at the Workers
   product scope.
-- Legacy API token: `Account: Workers Scripts: Edit` (plus
-  `Account: Account Settings: Read` if omitting `CLOUDFLARE_ACCOUNT_ID`).
+- Legacy API token: `Account: Workers Scripts: Edit`.
 - No KV, R2, D1, or Zone Routes permissions are needed for deploying
   `tenbou-rooms` as currently configured.
 
@@ -116,7 +113,7 @@ sanma seeded via API, Lobby → Compass sync, a Pen-holder write landing
 on every Client, plus the protocol refusals):
 
 ```bash
-bun run test:live    # or dispatch the "Live Gate (manual)" workflow
+bun run test:live    # or dispatch the "Live Gate" workflow
                    # override target with LIVE_BASE_URL=...
 ```
 
