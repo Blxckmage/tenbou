@@ -218,14 +218,14 @@ function CompassWithGame({
       <div
         data-pen-banner
         className={clsx(
-          "flex shrink-0 items-center justify-between gap-2 bg-surface px-3 py-1 text-sm text-ink",
-          !fourWay && "border-b border-rule",
+          "flex shrink-0 items-center justify-between gap-2 bg-surface px-3 text-sm text-ink",
+          fourWay ? "h-11 w-full py-0" : "border-b border-rule py-1",
         )}
       >
         <span className="min-w-0 truncate">{penBannerLabel}</span>
         <Button
           small
-          className="!w-auto shrink-0 px-3 whitespace-nowrap"
+          className="!h-11 !max-h-11 !min-h-11 !w-auto shrink-0 !px-3 !py-0 !text-base whitespace-nowrap lg:!min-h-11 lg:!text-base"
           onClick={handleTakeOver}
         >
           {t("pen.takeOver")}
@@ -331,13 +331,13 @@ function CompassWithGame({
   return fourWay ? (
     <div className="relative h-dvh min-h-dvh w-screen overflow-hidden" data-compass-layout="four-way">
       {penBanner ? (
-        <div className="absolute top-0 right-0 left-0 z-30 flex h-12 items-center gap-2 border-b border-rule bg-surface px-1">
+        <div className="absolute top-0 right-0 left-0 z-10 flex h-12 items-center gap-2 border-b border-rule bg-surface px-1">
           {shareBadge}
-          <div className="min-w-0 flex-1">{penBanner}</div>
+          <div className="flex h-11 min-w-0 flex-1 items-center">{penBanner}</div>
         </div>
       ) : (
         shareBadge && (
-          <div className="absolute top-1 left-1 z-30">{shareBadge}</div>
+          <div className="absolute top-1 left-1 z-10">{shareBadge}</div>
         )
       )}
       {displaySlots.map((slot) =>
@@ -346,22 +346,22 @@ function CompassWithGame({
             key={slot.position}
             className={
               slot.position === 0
-                ? "absolute right-0 bottom-0 left-0 flex justify-center"
+                ? "pointer-events-none absolute right-0 bottom-0 left-0 flex justify-center"
                 : slot.position === 2
                   ? clsx(
-                      "absolute right-0 left-0 flex justify-center",
+                      "pointer-events-none absolute right-0 left-0 flex justify-center",
                       penBanner ? "top-12" : "top-0",
                       roomCode && !penBanner && "portrait:pl-[4.75rem]",
                     )
                   : slot.position === 1
                     ? clsx(
-                        "absolute top-1/2 right-0 -translate-y-1/2 portrait:translate-y-0",
+                        "pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 portrait:translate-y-0",
                         penBanner
                           ? "portrait:top-36 portrait:bottom-32"
                           : "portrait:top-32 portrait:bottom-32",
                       )
                     : clsx(
-                        "absolute top-1/2 left-0 -translate-y-1/2 portrait:translate-y-0",
+                        "pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 portrait:translate-y-0",
                         penBanner
                           ? "portrait:top-36 portrait:bottom-32"
                           : "portrait:top-32 portrait:bottom-32",
@@ -369,11 +369,12 @@ function CompassWithGame({
             }
           >
             <div
-              className={
+              className={clsx(
+                "pointer-events-auto",
                 slot.vertical
                   ? "w-fit portrait:h-full landscape:h-[min(70vh,70vw)]"
-                  : "w-full max-w-[28rem]"
-              }
+                  : "w-full max-w-[28rem]",
+              )}
             >
               <div
                 className={clsx(

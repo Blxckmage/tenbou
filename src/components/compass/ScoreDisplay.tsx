@@ -114,7 +114,7 @@ export default function ScoreDisplay({
         className={clsx(
           vertical
             ? clsx(
-                "flex w-fit portrait:h-full portrait:justify-between portrait:gap-2 portrait:p-1 landscape:h-full landscape:justify-between landscape:p-1.5 lg:px-4 lg:py-2",
+                "flex w-fit portrait:h-full portrait:justify-between portrait:gap-2 portrait:p-1 landscape:h-full landscape:justify-between landscape:gap-2 landscape:p-1 lg:gap-3 lg:px-4 lg:py-2",
                 tileFirst ? "portrait:flex-col-reverse landscape:flex-col" : "flex-col",
               )
             : narrow

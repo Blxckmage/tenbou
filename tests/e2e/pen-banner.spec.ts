@@ -179,6 +179,7 @@ async function assertBannerClear(page: Page): Promise<void> {
   await expect(page.locator('[data-presence-list]')).toContainText('Holder');
   await expect(page.locator('[data-presence-list]')).toContainText('Viewer');
   await expect(page.locator('[data-presence-list]')).toContainText('✎');
+  await assertDialogAbovePenStrip(page);
   await closeDialog(page);
 }
 
@@ -194,8 +195,14 @@ test.describe('Pen banner clearance', () => {
           'Pen held by Holder',
         );
         await assertBannerClear(viewer);
-        if (layout === 'four-way' && viewport.width === 390) {
-          await assertFourWaySeatClearance(viewer);
+        if (layout === 'four-way') {
+          await assertFourWayStripFit(viewer);
+          if (viewport.width === 390) {
+            await assertFourWaySeatClearance(viewer);
+          }
+          if (viewport.width === 1440) {
+            await assertSideSeatDiceGap(viewer);
+          }
         }
         await viewer.getByRole('button', { name: 'Take over', exact: true }).click();
         await expect(viewer.locator('[data-pen-banner]')).toHaveCount(0);
@@ -221,8 +228,14 @@ test.describe('Pen banner clearance', () => {
           'Viewer took the Pen',
         );
         await assertBannerClear(holder);
-        if (layout === 'four-way' && viewport.width === 390) {
-          await assertFourWaySeatClearance(holder);
+        if (layout === 'four-way') {
+          await assertFourWayStripFit(holder);
+          if (viewport.width === 390) {
+            await assertFourWaySeatClearance(holder);
+          }
+          if (viewport.width === 1440) {
+            await assertSideSeatDiceGap(holder);
+          }
         }
         await holder.getByRole('button', { name: 'Take over', exact: true }).click();
         await expect(holder.locator('[data-pen-banner]')).toHaveCount(0);
@@ -248,6 +261,59 @@ test.describe('Pen banner clearance', () => {
       ).toBeVisible({ timeout: 5000 });
       await assertTopSeatUnclipped(page, String(topScore));
     });
+  }
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+  ] as const) {
+    test(`four-way right seat tile stays hittable at ${viewport.width}x${viewport.height} without Pen banner`, async ({
+      browser,
+    }) => {
+      const mockServer = createMockServer()
+        .withScores(SCORES)
+        .withOccupiedSeats('2', '3', '4');
+      const page = await openClient(browser, mockServer, {
+        nickname: 'Tester',
+        seat: '1',
+        fourWay: true,
+        viewport,
+      });
+      await expectCompass(page);
+      await assertRightSeatTileHits(page);
+      if (viewport.width === 1440 || viewport.width === 844) {
+        await assertSideSeatDiceGap(page);
+      }
+    });
+
+    for (const state of ['heldBy', 'lostTo'] as const) {
+      test(`four-way ${state} keeps right seat tile hittable at ${viewport.width}x${viewport.height}`, async ({
+        browser,
+      }) => {
+        const { holder, viewer } = await openPairedRoom(browser, 'four-way', viewport);
+        await holdPen(holder);
+        await expect(viewer.locator('[data-pen-banner]')).toContainText(
+          'Pen held by Holder',
+        );
+        let page = viewer;
+        if (state === 'lostTo') {
+          await viewer.getByRole('button', { name: 'Take over', exact: true }).click();
+          await expect(holder.locator('[data-pen-banner]')).toContainText(
+            'Viewer took the Pen',
+          );
+          await closeDialog(holder);
+          page = holder;
+        }
+        await assertFourWayStripFit(page);
+        await assertDialogAbovePenStripAfterOpen(page);
+        await assertRightSeatTileHits(page);
+        if (viewport.width === 1440 || viewport.width === 844) {
+          await assertSideSeatDiceGap(page);
+        }
+      });
+    }
   }
 });
 
@@ -330,7 +396,7 @@ async function assertFourWaySeatClearance(page: Page): Promise<void> {
       (el) =>
         el.className.includes('justify-center') &&
         (el.className.includes('top-12') || el.className.includes('top-0')) &&
-        !el.className.includes('z-30'),
+        !el.className.includes('z-10'),
     );
     const bottom = seats.find((el) => el.className.includes('bottom-0'));
     const right = seats.find((el) => el.className.includes('right-0') && el.className.includes('top-1/2'));
@@ -353,4 +419,218 @@ async function assertFourWaySeatClearance(page: Page): Promise<void> {
   expect(overlapPx(boxes.right!, boxes.bottom!), 'right vs bottom seat').toBe(0);
   expect(overlapPx(boxes.left!, boxes.center!), 'left vs center card').toBe(0);
   expect(overlapPx(boxes.right!, boxes.center!), 'right vs center card').toBe(0);
+}
+
+async function assertDialogAbovePenStrip(page: Page): Promise<void> {
+  const hits = await page.evaluate(() => {
+    const visibleButton = (label: string) =>
+      Array.from(document.querySelectorAll('button')).find((button) => {
+        const rect = button.getBoundingClientRect();
+        return (
+          button.getAttribute('aria-label') === label &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      }) ?? null;
+    const close = visibleButton('Close');
+    const title = Array.from(document.querySelectorAll('div')).find((el) => {
+      const rect = el.getBoundingClientRect();
+      return el.textContent?.trim() === 'Share Room' && rect.width > 0 && rect.height > 0;
+    }) ?? null;
+    const hit = (el: Element | null) => {
+      if (el == null) {
+        return null;
+      }
+      const rect = el.getBoundingClientRect();
+      const node = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return {
+        inControl: node != null && (el === node || el.contains(node)),
+        inStrip: node?.closest('[data-pen-banner], .z-10') != null,
+      };
+    };
+    return { close: hit(close), title: hit(title) };
+  });
+  expect(hits.close?.inControl, 'Close hit').toBe(true);
+  expect(hits.close?.inStrip, 'Close not on Pen strip').toBe(false);
+  expect(hits.title?.inControl, 'Share Room title hit').toBe(true);
+  expect(hits.title?.inStrip, 'Share Room title not on Pen strip').toBe(false);
+}
+
+async function assertDialogAbovePenStripAfterOpen(page: Page): Promise<void> {
+  await page.getByRole('button', { name: ROOM_CODE, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+  await expect(page.getByText('Share Room')).toBeVisible();
+  await assertDialogAbovePenStrip(page);
+  await closeDialog(page);
+}
+
+async function assertFourWayStripFit(page: Page): Promise<void> {
+  const metrics = await page.evaluate(() => {
+    const box = (el: Element | null) => {
+      if (el == null) {
+        return null;
+      }
+      const rect = el.getBoundingClientRect();
+      return {
+        y: rect.y,
+        bottom: rect.bottom,
+        height: rect.height,
+      };
+    };
+    const banner = document.querySelector('[data-pen-banner]');
+    const strip = banner?.parentElement?.parentElement ?? null;
+    const takeOver =
+      Array.from(document.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Take over',
+      ) ?? null;
+    const chip =
+      Array.from(document.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'ABCDEF',
+      ) ?? null;
+    return {
+      banner: box(banner),
+      strip: box(strip),
+      takeOver: box(takeOver),
+      chip: box(chip),
+      stripBorderBottom: strip ? getComputedStyle(strip).borderBottomWidth : null,
+      takeOverHeight: takeOver?.getBoundingClientRect().height ?? null,
+    };
+  });
+  expect(metrics.banner, 'banner box').not.toBeNull();
+  expect(metrics.strip, 'strip box').not.toBeNull();
+  expect(metrics.takeOver, 'Take over box').not.toBeNull();
+  expect(metrics.chip, 'chip box').not.toBeNull();
+  expect(metrics.banner!.y, 'banner.y').toBeGreaterThanOrEqual(0);
+  expect(metrics.takeOver!.y, 'takeOver.y').toBeGreaterThanOrEqual(0);
+  expect(metrics.chip!.y, 'chip.y').toBeGreaterThanOrEqual(0);
+  expect(metrics.banner!.bottom, 'banner bottom').toBeLessThanOrEqual(metrics.strip!.bottom);
+  expect(metrics.takeOver!.bottom, 'Take over bottom').toBeLessThanOrEqual(
+    metrics.strip!.bottom,
+  );
+  expect(metrics.stripBorderBottom, 'strip bottom border').toBe('1px');
+  expect(metrics.takeOverHeight!, 'Take over hit target').toBeGreaterThanOrEqual(44);
+}
+
+async function rightSeatTile(page: Page) {
+  return page.evaluate(() => {
+    const layout = document.querySelector('[data-compass-layout="four-way"]');
+    const seats = Array.from(layout?.children ?? []).filter((el) =>
+      el.className.includes('absolute'),
+    );
+    const right = seats.find(
+      (el) => el.className.includes('right-0') && el.className.includes('top-1/2'),
+    );
+    const tile = right?.querySelector('button.interactive-tile') ?? null;
+    if (tile == null) {
+      return null;
+    }
+    const rect = tile.getBoundingClientRect();
+    const points = [
+      { name: 'top', x: rect.left + rect.width / 2, y: rect.top + 2 },
+      { name: 'center', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+    ];
+    return {
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      hits: points.map((point) => {
+        const node = document.elementFromPoint(point.x, point.y);
+        return {
+          ...point,
+          inTile: node != null && (tile === node || tile.contains(node)),
+          tag: node?.tagName ?? null,
+        };
+      }),
+    };
+  });
+}
+
+async function assertRightSeatTileHits(page: Page): Promise<void> {
+  const tile = await rightSeatTile(page);
+  expect(tile, 'right seat wind tile').not.toBeNull();
+  for (const hit of tile!.hits) {
+    expect(hit.inTile, `right seat tile ${hit.name} hit`).toBe(true);
+  }
+  const top = tile!.hits.find((hit) => hit.name === 'top')!;
+  await page.mouse.click(top.x, top.y);
+  await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
+  await expect(page.getByText('Transfer Points')).toBeVisible();
+  await closeDialog(page);
+}
+
+async function assertSideSeatDiceGap(page: Page): Promise<void> {
+  const gaps = await page.evaluate(() => {
+    const layout = document.querySelector('[data-compass-layout="four-way"]');
+    const seats = Array.from(layout?.children ?? []).filter((el) =>
+      el.className.includes('absolute'),
+    );
+    const sideSeats = seats.filter(
+      (el) =>
+        el.className.includes('top-1/2') &&
+        (el.className.includes('left-0') || el.className.includes('right-0')),
+    );
+    return sideSeats.map((seat) => {
+      const dice = seat.querySelector('span.font-mono');
+      const label = Array.from(seat.querySelectorAll('span')).find(
+        (span) =>
+          span.className.includes('text-muted') &&
+          span.className.includes('[writing-mode:vertical-rl]'),
+      );
+      if (dice == null || label == null) {
+        return null;
+      }
+      const diceRect = dice.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      const horizontal = Math.max(
+        0,
+        Math.max(diceRect.left, labelRect.left) -
+          Math.min(diceRect.right, labelRect.right),
+      );
+      const vertical = Math.max(
+        0,
+        Math.max(diceRect.top, labelRect.top) -
+          Math.min(diceRect.bottom, labelRect.bottom),
+      );
+      const separated =
+        diceRect.right <= labelRect.left ||
+        labelRect.right <= diceRect.left ||
+        diceRect.bottom <= labelRect.top ||
+        labelRect.bottom <= diceRect.top;
+      return {
+        gap: separated ? Math.max(horizontal, vertical) : 0,
+        dice: {
+          x: diceRect.x,
+          y: diceRect.y,
+          width: diceRect.width,
+          height: diceRect.height,
+        },
+        label: label.textContent?.trim() ?? null,
+      };
+    });
+  });
+  expect(gaps.length, 'side seats').toBe(2);
+  for (const gap of gaps) {
+    expect(gap, 'dice and nickname').not.toBeNull();
+    expect(gap!.gap, `${gap!.label} dice gap`).toBeGreaterThanOrEqual(8);
+  }
+  const viewport = page.viewportSize();
+  if (viewport?.width === 844 && viewport.height === 390) {
+    const digitBottoms = await page.evaluate(() => {
+      const layout = document.querySelector('[data-compass-layout="four-way"]');
+      const seats = Array.from(layout?.children ?? []).filter(
+        (el) =>
+          el.className.includes('top-1/2') &&
+          (el.className.includes('left-0') || el.className.includes('right-0')),
+      );
+      return seats.flatMap((seat) =>
+        Array.from(seat.querySelectorAll('span.font-mono span')).map(
+          (digit) => digit.getBoundingClientRect().bottom,
+        ),
+      );
+    });
+    for (const bottom of digitBottoms) {
+      expect(bottom, 'side-seat dice digit bottom').toBeLessThanOrEqual(viewport.height);
+    }
+  }
 }
