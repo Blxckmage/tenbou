@@ -75,6 +75,8 @@
     "hanFuShort": "Han/fu",
     "details": "Details",
     "handSummary": "{{count}} tiles, winning tile outlined",
+    "handScoreSummary": "{{han}} han {{fu}} fu, {{yaku}}",
+    "yakumanSummary": "{{name}}, {{yaku}}",
     "yakuCount": "{{count}} yaku",
     "seat": "Seat",
     "selectFu": "Select Fu",

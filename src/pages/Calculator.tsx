@@ -40,6 +40,7 @@ import {
   sortTiles,
   type TileCode,
 } from "../lib/hand";
+import { formatHandSummary } from "../lib/handSummary";
 import { applyScoreTransfer } from "../lib/score";
 import { type CalculatorState, type CompassState } from "../lib/states";
 import { useDb } from "../providers/DbProvider";
@@ -1426,7 +1427,7 @@ function CalculatorWithGame({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-muted">
                     {scoreResult?.agari != null
-                      ? `${scoreResult.han} han ${scoreResult.fu} fu, ${t("calc.yakuCount", { count: scoreResult.yaku.length })}`
+                      ? formatHandSummary(scoreResult, t)
                       : tileCount < 14
                         ? t("calc.notEnoughTiles")
                         : t("calc.tilesNotValid")}
@@ -1456,14 +1457,20 @@ function CalculatorWithGame({
               )}
             </>
           )}
-          {locState.t === "transfer" && (
+          {locState.t === "transfer" &&
+            (prefersQuick ||
+              (scoreResult?.agari != null &&
+                (scoreResult.yakuman > 0 || !scoreResult.noYaku))) && (
             <Button
               primary
               fullWidth
               onClick={() => {
                 if (prefersQuick) {
                   void transferScores(hanFuScores);
-                } else if (scoreResult?.agari != null) {
+                } else if (
+                  scoreResult?.agari != null &&
+                  (scoreResult.yakuman > 0 || !scoreResult.noYaku)
+                ) {
                   void transferScores(scoreResult);
                 }
               }}
