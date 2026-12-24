@@ -369,9 +369,10 @@ function CompassWithGame({
               }
             >
               <div
-                className={
-                  slot.position === 1 || slot.position === 2 ? "rotate-180" : ""
-                }
+                className={clsx(
+                  slot.vertical && "portrait:h-full",
+                  (slot.position === 1 || slot.position === 2) && "rotate-180",
+                )}
               >
                 <ScoreDisplayInCompass
                   vertical={slot.vertical}
@@ -426,7 +427,7 @@ function CompassWithGame({
         data-1c1
         className={clsx(
           "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border border-rule bg-surface",
-          "portrait:flex portrait:w-[136px] portrait:flex-col portrait:items-center portrait:gap-1.5 portrait:p-2.5",
+          "portrait:flex portrait:w-[120px] portrait:flex-col portrait:items-center portrait:gap-1.5 portrait:p-2",
           "landscape:w-[min(min(70vw,70vh),calc(100vw-16rem))] landscape:p-1.5 landscape:lg:w-[min(min(70vw,70vh),calc(100vw-24rem))] landscape:lg:px-2 landscape:lg:py-2",
         )}
       >

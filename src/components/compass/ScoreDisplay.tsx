@@ -63,14 +63,14 @@ export default function ScoreDisplay({
     <div
       className={clsx(
         vertical
-          ? "flex h-full w-fit items-center justify-center gap-1 portrait:flex-row landscape:flex-row-reverse"
+          ? "flex h-full w-fit items-center justify-center portrait:flex-row portrait:gap-0.5 landscape:flex-row-reverse landscape:gap-1"
           : "flex min-h-12 w-full flex-1 flex-row items-stretch border-b border-b-rule",
         !vertical && markOwnSeat
           ? "border-l-[3px] border-l-accent bg-own-seat"
           : "",
       )}
     >
-      <div className={clsx("flex items-stretch", vertical ? "flex-row items-center gap-1" : "")}>
+      <div className={clsx("flex items-stretch", vertical ? "flex-row items-center portrait:gap-0.5 landscape:gap-1" : "")}>
         <button
           onClick={onRiichiClick}
           aria-pressed={riichi}
@@ -78,7 +78,7 @@ export default function ScoreDisplay({
           className={clsx(
             "border-rule text-center text-sm md:text-lg lg:text-2xl",
             vertical
-              ? "h-40 min-h-16 w-12 border px-1 py-4 text-sm lg:h-80 lg:w-16"
+              ? "h-40 min-h-16 border px-1 py-4 text-sm portrait:w-11 landscape:w-12 lg:h-80 lg:w-16"
               : "min-h-12 min-w-16 self-stretch px-3 py-1.5",
             riichi
               ? "border border-rule bg-riichi text-riichi-ink"
@@ -106,7 +106,7 @@ export default function ScoreDisplay({
         className={clsx(
           vertical
             ? clsx(
-                "flex w-fit p-1.5 portrait:h-full portrait:justify-between portrait:gap-2 landscape:h-full landscape:justify-between lg:px-4 lg:py-2",
+                "flex w-fit portrait:h-full portrait:justify-between portrait:gap-2 portrait:p-1 landscape:h-full landscape:justify-between landscape:p-1.5 lg:px-4 lg:py-2",
                 tileFirst ? "portrait:flex-col-reverse landscape:flex-col" : "flex-col",
               )
             : "flex min-h-12 w-full min-w-0 flex-row p-1.5 lg:px-2 lg:py-2",
@@ -189,7 +189,7 @@ export default function ScoreDisplay({
         </button>
         <div
           className={clsx(
-            vertical ? "mx-2 -my-2 rotate-90" : "",
+            vertical ? "portrait:mx-0 landscape:mx-2 -my-2 rotate-90" : "",
             "flex flex-col items-center justify-center",
           )}
         >
