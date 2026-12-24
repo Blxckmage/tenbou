@@ -5,14 +5,13 @@
   "assets": { "directory": "./dist", "binding": "ASSETS" },
   "compatibility_date": "2026-01-01",
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }],
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "RATE_LIMITER", "class_name": "RateLimiter" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  "kv_namespaces": [
-    {
-      "binding": "RATE_LIMIT",
-      "id": "d7446c97d0044681b3fe91751d4ad894",
-      "preview_id": "9eb30121f1004a6db49b566bb2499a68"
-    }
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["RateLimiter"] },
   ],
 }

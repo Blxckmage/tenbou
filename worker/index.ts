@@ -9,34 +9,29 @@ import {
 
 interface Env {
   ROOMS: DurableObjectNamespace;
-  RATE_LIMIT: KVNamespace;
+  RATE_LIMITER: DurableObjectNamespace;
   // Static frontend (dist/) served by this same Worker; see the assets
   // binding in wrangler.jsonc. Everything that is not /rooms is the PWA.
   ASSETS: Fetcher;
 }
 
+const ROOM_CREATE_LIMIT = 10;
+const ROOM_CREATE_WINDOW_MS = 60 * 60 * 1000;
+
+type RateLimitWindow = { count: number; resetAt: number };
+
 /**
  * Rate limiting: max 10 rooms per IP per hour.
  * Returns true if request should be allowed, false if rate limit exceeded.
+ * Each IP maps to one RateLimiter Durable Object, which serializes the
+ * read-increment-write so concurrent POST /rooms cannot bypass the cap.
  */
-async function checkRateLimit(
-  ip: string,
-  env: Env,
-): Promise<boolean> {
-  const key = `rl:${ip}`;
-  const count = await env.RATE_LIMIT.get(key, "json");
-  const current = (count as { count: number } | null)?.count ?? 0;
-
-  if (current >= 10) {
-    return false;
-  }
-
-  // Increment counter, set 1 hour TTL
-  await env.RATE_LIMIT.put(key, JSON.stringify({ count: current + 1 }), {
-    expirationTtl: 3600,
+async function checkRateLimit(ip: string, env: Env): Promise<boolean> {
+  const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(ip));
+  const response = await stub.fetch("https://rate-limit/check", {
+    method: "POST",
   });
-
-  return true;
+  return response.ok;
 }
 
 function json(value: unknown, status = 200): Response {
@@ -123,6 +118,42 @@ async function handleRoomRequest(request: Request, env: Env): Promise<Response> 
     return new Response("Not found", { status: 404 });
   }
   return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request);
+}
+
+// One instance per client IP. Durable Object requests run against private
+// storage; blockConcurrencyWhile keeps the count atomic across the await
+// gap between get and put, matching the previous KV window: 10 creates,
+// then a 1-hour TTL refreshed on each allowed create.
+export class RateLimiter {
+  private state: DurableObjectState;
+
+  constructor(state: DurableObjectState) {
+    this.state = state;
+  }
+
+  async fetch(_request: Request): Promise<Response> {
+    const allowed = await this.state.blockConcurrencyWhile(() =>
+      this.consume(),
+    );
+    return new Response(null, { status: allowed ? 204 : 429 });
+  }
+
+  async alarm() {
+    await this.state.storage.deleteAll();
+  }
+
+  private async consume(): Promise<boolean> {
+    const now = Date.now();
+    const stored = await this.state.storage.get<RateLimitWindow>("window");
+    const count = stored != null && stored.resetAt > now ? stored.count : 0;
+    if (count >= ROOM_CREATE_LIMIT) {
+      return false;
+    }
+    const resetAt = now + ROOM_CREATE_WINDOW_MS;
+    await this.state.storage.put("window", { count: count + 1, resetAt });
+    await this.state.storage.setAlarm(resetAt);
+    return true;
+  }
 }
 
 export class Room {

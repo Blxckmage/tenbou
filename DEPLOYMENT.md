@@ -13,9 +13,12 @@ deployments; the Worker answers CORS either way).
 > **#31 rename note:** the worker was renamed `mochiten-rooms` → `tenbou-rooms`
 > and deployed as `tenbou-rooms.…workers.dev`; live-test defaults point there.
 > Renaming created a **new** Durable Object namespace, so Rooms alive at
-> redeploy time were lost (they expire after 12h regardless); the
-> `RATE_LIMIT` KV namespace id is unchanged and carried over. The old
-> `mochiten-rooms` worker has since been deleted (#54).
+> redeploy time were lost (they expire after 12h regardless). At that
+> rename the `RATE_LIMIT` KV namespace id was left unchanged and carried
+> over. The old `mochiten-rooms` worker has since been deleted (#54).
+> This change (#75) removes the `RATE_LIMIT` KV binding in code and
+> replaces it with the `RateLimiter` Durable Object (`RATE_LIMITER`,
+> migration `v2`).
 
 ## Prerequisites
 
@@ -29,21 +32,20 @@ deployments; the Worker answers CORS either way).
 - Bun 1.4.4 (the `packageManager` pin in `package.json`; CI reads it via
   `oven-sh/setup-bun`).
 
-## 1. Rate-limit KV namespace
+## 1. Rate limiting
 
-Room creation is limited to 10 rooms/IP/hour via a KV namespace bound
-as `RATE_LIMIT` in `wrangler.jsonc`. The IDs committed there belong to
-the project account; on a **new** Cloudflare account, recreate the
-namespaces and paste the new IDs in:
+Room creation is limited to 10 rooms/IP/hour by a `RateLimiter` Durable
+Object (`RATE_LIMITER` in `wrangler.jsonc`). The first deploy that adds
+this class must apply migration tag `v2`
+(`new_sqlite_classes: ["RateLimiter"]`). No KV namespace is required.
 
-```bash
-bunx wrangler kv namespace create RATE_LIMIT
-bunx wrangler kv namespace create RATE_LIMIT --preview
-```
+After cutover, any leftover `RATE_LIMIT` KV namespace in the Cloudflare
+account is unused and can be cleaned up manually.
 
-(If `wrangler.jsonc` still has empty IDs it will refuse to run any
-command — move it aside temporarily, create the namespaces, then
-restore it with the printed IDs filled in.)
+Rolling back past Durable Object class lifecycle migration `v2` may be
+blocked: Cloudflare treats that migration as a durable class lifecycle
+change, so a later deploy cannot simply drop `RateLimiter`. Keep the
+`v2` tag in `wrangler.jsonc` on subsequent deploys.
 
 ## 2. Build and deploy
 
@@ -104,7 +106,9 @@ create a room, claim a seat) is a welcome extra, not a requirement.
 ## Notes
 
 - **Rate limiting:** 10 room creations per IP per hour (`429` after
-  that), counted in KV under `rl:<ip>`.
+  that), counted in a per-IP `RateLimiter` Durable Object. A leftover
+  `RATE_LIMIT` KV namespace is unused after cutover and can be deleted
+  manually.
 - **Protocol mismatch:** a Client whose protocol version differs from
   the server's is refused with `{ "t": "error", "code": "protocol-mismatch" }`.
   Protocol 5 (#55) adds a per-Client rebind token on `hello`/`welcome`.
@@ -116,9 +120,9 @@ create a room, claim a seat) is a welcome extra, not a requirement.
 - **Rooms expire** after `ROOM_TTL_MS` of inactivity; an expired Room
   code tells joining Clients to start a new room.
 - **Local dev:** `bun run dev` for the frontend; `bun run dev:worker`
-  for the Worker (uses the preview KV namespace and serves `dist/` —
-  rebuild after frontend changes, or point the dev frontend at the
-  Worker with `VITE_ROOM_SERVER_URL=http://localhost:8787 bun run dev`).
+  for the Worker (serves `dist/` — rebuild after frontend changes, or
+  point the dev frontend at the Worker with
+  `VITE_ROOM_SERVER_URL=http://localhost:8787 bun run dev`).
 - **Custom domain:** add one to the Worker in the dashboard
   (Workers & Pages → tenbou-rooms → Settings → Domains & Routes);
   frontend and API move together since they share the origin.
