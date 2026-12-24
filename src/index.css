@@ -2,43 +2,49 @@
 @custom-variant dark (&:where([data-theme=dark] *:not([data-theme=light])));
 
 :root {
-  --bg: #f7f7f4;
-  --surface: #ffffff;
-  --rule: #111111;
-  --grid: #d9d9d2;
-  --text: #111111;
-  --muted: #4a4a46;
-  --accent: #0b3d91;
-  --accentInk: #ffffff;
-  --riichi: #c8102e;
+  --bg: #eef1ec;
+  --surface: #fafbf8;
+  --ownSeat: #dce7e6;
+  --disabled: #dfe3dd;
+  --disabledInk: #4c5552;
+  --rule: #14191a;
+  --grid: #cbd4d1;
+  --text: #14191a;
+  --muted: #4b5654;
+  --accent: #1d4a55;
+  --accentInk: #fafbf8;
+  --focus: #1d4a55;
+  --riichiRest: #f6dedb;
+  --riichiRestInk: #14191a;
+  --riichi: #a3160a;
   --riichiInk: #ffffff;
   --dealer-tile-filter: brightness(0) invert(1);
-  --honba: #7a4f01;
-  --positive: #0f6b3a;
-  --danger: #a31515;
-  --disabled: #e6e6e1;
-  --disabledInk: #5f5f5a;
-  --ownSeat: #e8eef9;
+  --honba: #7a4b22;
+  --positive: #1f6b3a;
+  --danger: #8f1409;
 }
 
-[data-theme="dark"] {
-  --bg: #111315;
-  --surface: #272c31;
-  --rule: #e6e8eb;
-  --grid: #454c54;
-  --text: #f2f3f5;
-  --muted: #b3b9c0;
-  --accent: #8fb8ff;
-  --accentInk: #06122a;
-  --riichi: #ff7b81;
-  --riichiInk: #111315;
+html[data-theme="dark"] {
+  --bg: #111716;
+  --surface: #263130;
+  --ownSeat: #243a3c;
+  --disabled: #181f1e;
+  --disabledInk: #adbab7;
+  --rule: #e5ecea;
+  --grid: #3c4a48;
+  --text: #ebf0ee;
+  --muted: #b0beba;
+  --accent: #84bcb4;
+  --accentInk: #0b1f1e;
+  --focus: #84bcb4;
+  --riichiRest: #452320;
+  --riichiRestInk: #ebf0ee;
+  --riichi: #e0503c;
+  --riichiInk: #1c0908;
   --dealer-tile-filter: brightness(0);
-  --honba: #e0b25a;
-  --positive: #5fd39a;
-  --danger: #ff9a8f;
-  --disabled: #1c2024;
-  --disabledInk: #a3aab2;
-  --ownSeat: #2f3b4d;
+  --honba: #d2a06e;
+  --positive: #86d39d;
+  --danger: #f28a78;
 }
 
 @theme inline {
@@ -50,16 +56,19 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accentInk);
+  --color-focus: var(--focus);
   --color-riichi: var(--riichi);
   --color-riichi-ink: var(--riichiInk);
+  --color-riichi-rest: var(--riichiRest);
+  --color-riichi-rest-ink: var(--riichiRestInk);
   --color-honba: var(--honba);
   --color-positive: var(--positive);
   --color-danger: var(--danger);
   --color-disabled: var(--disabled);
   --color-disabled-ink: var(--disabledInk);
   --color-own-seat: var(--ownSeat);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "PingFang SC", "Meiryo", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius-xs: 0px;
   --radius-sm: 0px;
   --radius-md: 0px;
@@ -96,7 +105,7 @@ button,
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -106,7 +115,7 @@ select {
   font-size: max(16px, 1em);
 }
 
-[data-theme="dark"] .github-corner {
+html[data-theme="dark"] .github-corner {
   filter: invert(1);
 }
 

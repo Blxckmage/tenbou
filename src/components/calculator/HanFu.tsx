@@ -30,7 +30,7 @@ export default function HanFu({
         <div className="flex flex-col items-center justify-center gap-1 lg:gap-2">
           <p className="text-2xl lg:text-4xl">{t("common.han")}</p>
           <button
-            className="min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center text-2xl font-bold tabular-nums text-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
+            className="min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center font-mono text-2xl font-bold tabular-nums text-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
             onClick={() => setOpenSelectHan(true)}
           >
             {han === 6
@@ -118,8 +118,8 @@ export default function HanFu({
           <button
             className={
               han >= 5
-                ? "min-h-12 w-24 border border-rule bg-disabled px-1 py-4 text-center text-2xl font-bold tabular-nums text-disabled-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
-                : "min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center text-2xl font-bold tabular-nums text-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
+                ? "min-h-12 w-24 border border-rule bg-disabled px-1 py-4 text-center font-mono text-2xl font-bold tabular-nums text-disabled-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
+                : "min-h-12 w-24 border border-rule bg-surface px-1 py-4 text-center font-mono text-2xl font-bold tabular-nums text-ink lg:w-32 lg:px-2 lg:py-6 lg:text-4xl"
             }
             disabled={han >= 5}
             onClick={() => setOpenSelectFu(true)}

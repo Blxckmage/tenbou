@@ -5,8 +5,6 @@ import { HiCog } from "react-icons/hi";
 import { useNavigate } from "react-router-dom";
 
 import { DefaultSettings } from "../../shared/game";
-import Button from "../components/Button";
-import CircleButton from "../components/CircleButton";
 import { JoinRoomDialog } from "../components/home/JoinRoomDialog";
 import { NewCompassDialog } from "../components/home/NewCompassDialog";
 import PreferencesDialog from "../components/home/PreferencesDialog";
@@ -20,15 +18,17 @@ export default function App() {
 
   const db = useDb();
   const toolsGame = db.useGame("$tools");
+  const hasSavedGame = toolsGame != null && toolsGame.ok;
 
   const [openNewCompassDialog, setOpenNewCompassDialog] = useState(false);
   const [openNewRoomDialog, setOpenNewRoomDialog] = useState(false);
   const [openJoinRoomDialog, setOpenJoinRoomDialog] = useState(false);
   const [openPreferencesDialog, setOpenPreferencesDialog] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-bg text-ink">
-      <div className="fixed top-0 right-0">
+    <div className="flex min-h-dvh flex-col bg-bg text-ink">
+      <div className="fixed top-0 right-0 z-10">
         <a
           href="https://github.com/Blxckmage/tenbou"
           title="Tenbou source code (AGPL-3.0)"
@@ -42,101 +42,153 @@ export default function App() {
           />
         </a>
       </div>
-      <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col px-4 pt-4 pb-32">
-        <div className="flex items-start gap-4 border-b border-rule pb-4 pr-16">
-          <CircleButton
+      <div className="mx-auto flex h-dvh min-h-dvh w-full max-w-[420px] flex-col border-x border-grid">
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pr-24">
+          <h1 className="text-[34px] leading-none font-bold text-ink">
+            {t("home.tenbou")}
+          </h1>
+          <button
+            type="button"
             aria-label={t("home.preferences")}
-            onClick={() => {
-              setOpenPreferencesDialog(true);
-            }}
+            className="flex h-11 w-11 min-h-11 min-w-11 items-center justify-center border border-rule bg-surface text-ink"
+            onClick={() => setOpenPreferencesDialog(true)}
           >
-            <HiCog />
-          </CircleButton>
-          <div>
-            <h1 className="text-4xl text-ink lg:text-5xl">{t("home.tenbou")}</h1>
-            <h2 className="mt-2 text-xl text-muted lg:text-2xl">
-              {t("home.keepTrackOfYourGames")}
-            </h2>
-          </div>
+            <HiCog className="h-6 w-6" aria-hidden="true" />
+          </button>
         </div>
-        <div className="flex w-full flex-col">
-          <Button
-            fullWidth
-            primary
+
+        <button
+          type="button"
+          disabled={!hasSavedGame}
+          className={
+            hasSavedGame
+              ? "mx-4 mt-4 flex min-h-12 items-center justify-between border border-rule bg-surface px-3 text-left text-ink"
+              : "mx-4 mt-4 flex min-h-12 items-center justify-between border border-grid bg-disabled px-3 text-left text-disabled-ink"
+          }
+          onClick={() => {
+            const state: CompassState = { t: "load", id: "$tools" };
+            void navigate("/compass", { state, replace: true });
+          }}
+        >
+          <span>{t("home.lastGame")}</span>
+          <span>{t("common.continue")}</span>
+        </button>
+
+        <p className="mt-3 px-4 text-sm text-muted">
+          {t("home.tip")}{" "}
+          <button
+            type="button"
+            className="inline min-h-11 text-ink underline"
+            aria-expanded={helpOpen}
+            onClick={() => setHelpOpen((open) => !open)}
+          >
+            {t("home.howToUse")}
+          </button>
+        </p>
+
+        {helpOpen && (
+          <ul className="mt-2 flex min-h-0 flex-1 list-disc flex-col gap-y-2 overflow-y-auto px-8 text-sm text-ink">
+            <li>
+              <HTrans i18nKey="home.help.createCompass" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.addRiichiSticks" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.transferScores" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.howToInput" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.manuallyEditScores" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.manuallyEditRounds" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.placePhone" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.useCalculator" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.useReference" />
+            </li>
+          </ul>
+        )}
+
+        <div className="mt-auto flex flex-col px-4 pt-6 pb-3">
+          <button
+            type="button"
+            className="flex h-16 min-h-16 w-full items-center justify-center border border-rule bg-accent text-xl text-accent-ink"
             onClick={() => setOpenNewCompassDialog(true)}
           >
             {t("home.newGame")}
-          </Button>
-          <Button
-            fullWidth
-            disabled={toolsGame == null || !toolsGame.ok}
-            onClick={() => {
-              const state: CompassState = { t: "load", id: "$tools" };
-              void navigate("/compass", { state, replace: true });
-            }}
+          </button>
+          <button
+            type="button"
+            className="mt-2 flex h-[52px] min-h-[52px] w-full items-center justify-center border border-rule bg-surface text-xl text-ink"
+            onClick={() => setOpenNewRoomDialog(true)}
           >
-            {t("common.continue")}
-          </Button>
-          <Button fullWidth onClick={() => setOpenNewRoomDialog(true)}>
             {t("home.newRoom")}
-          </Button>
-          <Button fullWidth onClick={() => setOpenJoinRoomDialog(true)}>
-            {t("home.joinRoom")}
-          </Button>
-          <Button
-            fullWidth
-            onClick={async () => {
-              const res = await Effect.runPromise(db.getSettings("$global"));
-              if (Option.isNone(res)) {
-                await Effect.runPromise(db.setSettings("$global", DefaultSettings));
-              }
-              const state: CalculatorState = { t: "load", id: "$global" };
-              void navigate("/calculator", { state, replace: true });
-            }}
+          </button>
+          <button
+            type="button"
+            aria-label={t("home.joinRoom")}
+            className="mt-2 flex h-[52px] min-h-[52px] w-full items-center justify-between border border-rule bg-surface px-4 text-xl text-ink"
+            onClick={() => setOpenJoinRoomDialog(true)}
           >
-            {t("home.calculator")}
-          </Button>
-          <Button
-            fullWidth
-            onClick={() => {
-              void navigate("/reference", { replace: true });
-            }}
-          >
-            {t("home.reference")}
-          </Button>
+            <span>{t("home.joinRoom")}</span>
+            <span className="text-sm text-muted" aria-hidden="true">{t("home.roomCodeHelper")}</span>
+          </button>
+          <div className="mt-2 grid grid-cols-2 border border-rule">
+            <button
+              type="button"
+              className="flex h-[52px] min-h-[52px] items-center justify-center border-r border-rule bg-surface text-xl text-ink"
+              onClick={async () => {
+                const res = await Effect.runPromise(db.getSettings("$global"));
+                if (Option.isNone(res)) {
+                  await Effect.runPromise(
+                    db.setSettings("$global", DefaultSettings),
+                  );
+                }
+                const state: CalculatorState = { t: "load", id: "$global" };
+                void navigate("/calculator", { state, replace: true });
+              }}
+            >
+              {t("home.calculator")}
+            </button>
+            <button
+              type="button"
+              className="flex h-[52px] min-h-[52px] items-center justify-center bg-surface text-xl text-ink"
+              onClick={() => {
+                void navigate("/reference", { replace: true });
+              }}
+            >
+              {t("home.reference")}
+            </button>
+          </div>
+          <p className="mt-3 text-center text-sm text-muted">
+            <a
+              href="https://github.com/Blxckmage/tenbou"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center underline"
+            >
+              Tenbou
+            </a>
+            {" — "}
+            <a
+              href="https://www.gnu.org/licenses/agpl-3.0.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center underline"
+            >
+              AGPL-3.0 License
+            </a>
+          </p>
         </div>
-        <ul className="mt-6 flex max-w-[64ch] list-disc flex-col items-start justify-center gap-y-2 px-6 text-base text-ink">
-          <li>
-            <HTrans i18nKey="home.help.createCompass" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.addRiichiSticks" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.transferScores" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.howToInput" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.drawsAndRepeats" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.manuallyEditScores" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.manuallyEditRounds" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.placePhone" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.useCalculator" />
-          </li>
-          <li>
-            <HTrans i18nKey="home.help.useReference" />
-          </li>
-        </ul>
       </div>
       {openNewCompassDialog && (
         <NewCompassDialog onClose={() => setOpenNewCompassDialog(false)} />
@@ -153,25 +205,6 @@ export default function App() {
       {openPreferencesDialog && (
         <PreferencesDialog onClose={() => setOpenPreferencesDialog(false)} />
       )}
-      <div className="fixed right-0 bottom-0 left-0 border-t border-rule bg-surface px-4 py-2 text-center text-sm text-muted">
-        <a
-          href="https://github.com/Blxckmage/tenbou"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center underline"
-        >
-          Tenbou
-        </a>
-        {" — "}
-        <a
-          href="https://www.gnu.org/licenses/agpl-3.0.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-11 items-center underline"
-        >
-          AGPL-3.0 License
-        </a>
-      </div>
     </div>
   );
 }

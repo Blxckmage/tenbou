@@ -1,7 +1,6 @@
 import { type ForwardedRef, forwardRef } from "react";
 
 import { type Hand, isDora, type Meld, type TileCode } from "../../lib/hand";
-import { Placeholder } from "../Tile";
 import MeldButton from "./MeldButton";
 import TileButton from "./TileButton";
 
@@ -19,40 +18,37 @@ export default forwardRef(function Selected(
   },
   ref: ForwardedRef<HTMLDivElement>,
 ) {
+  const filled = hand.tiles.length > 0 || hand.melds.length > 0;
   return (
-    <div
-      ref={ref}
-      className="flex min-w-min flex-row items-center justify-center gap-x-2 gap-y-0.5"
-    >
-      {hand.tiles.length || hand.melds.length ? (
-        <>
-          {hand.tiles.length > 0 && (
-            <div className="flex flex-row items-center justify-center gap-0.5">
-              {hand.tiles.map((t, i) => (
-                <TileButton
-                  key={i}
-                  tile={t}
-                  agari={i === hand.agariIndex}
-                  dora={isDora(t, hand, sanma)}
-                  onClick={onTileClick && ((t) => onTileClick(t, i))}
-                />
-              ))}
-            </div>
-          )}
+    <div ref={ref} className="flex w-full max-w-[390px] flex-col gap-1">
+      <div className="grid w-full grid-cols-7 gap-1">
+        {filled
+          ? hand.tiles.map((t, i) => (
+              <TileButton
+                key={i}
+                tile={t}
+                agari={i === hand.agariIndex}
+                dora={isDora(t, hand, sanma)}
+                onClick={onTileClick && ((clicked) => onTileClick(clicked, i))}
+              />
+            ))
+          : Array.from({ length: 14 }, (_, i) => (
+              <div
+                key={i}
+                className="h-16 w-full border border-dashed border-grid"
+              />
+            ))}
+      </div>
+      {hand.melds.length > 0 && (
+        <div className="flex flex-row flex-wrap items-end justify-center gap-1">
           {hand.melds.map((m, i) => (
             <MeldButton
               key={i}
               meld={m}
               hand={hand}
               sanma={sanma}
-              onClick={onMeldClick && ((m) => onMeldClick(m, i))}
+              onClick={onMeldClick && ((meld) => onMeldClick(meld, i))}
             />
-          ))}
-        </>
-      ) : (
-        <div className="flex flex-row gap-x-0.5">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Placeholder key={i} />
           ))}
         </div>
       )}

@@ -40,8 +40,10 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
     ? "border-grid bg-disabled"
     : red
       ? "border-riichi bg-riichi text-riichi-ink"
-      : agari || dora
-        ? "border-accent bg-surface"
+      : agari
+        ? "border-2 border-accent bg-surface"
+        : dora
+          ? "border-accent bg-surface"
         : tile === "00"
           ? "border-grid bg-disabled"
           : "border-grid bg-surface";

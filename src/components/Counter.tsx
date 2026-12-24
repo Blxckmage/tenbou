@@ -18,7 +18,7 @@ export default function Counter({
   return (
     <div
       className={clsx(
-        "flex min-h-12 w-52 flex-row items-stretch justify-center text-xl tabular-nums lg:w-80 lg:text-2xl",
+        "flex min-h-12 w-52 flex-row items-stretch justify-center font-mono text-xl tabular-nums lg:w-80 lg:text-2xl",
       )}
     >
       <button

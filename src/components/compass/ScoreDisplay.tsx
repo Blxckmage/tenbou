@@ -62,12 +62,12 @@ export default function ScoreDisplay({
       className={clsx(
         vertical
           ? "flex h-full w-31 flex-row-reverse lg:w-45"
-          : "flex min-h-[76px] w-full flex-row items-stretch border-b border-rule",
+          : "flex min-h-12 w-full flex-1 flex-row items-stretch border-b border-rule",
         vertical ? "items-center justify-center gap-1" : "",
         ownSeat && !vertical
           ? markOwnSeat
             ? "border-l-[3px] border-accent bg-own-seat"
-            : "bg-own-seat"
+            : "border-l-[3px] border-accent bg-own-seat"
           : "",
       )}
     >
@@ -79,26 +79,35 @@ export default function ScoreDisplay({
           className={clsx(
             "border-rule text-center text-sm md:text-lg lg:text-2xl",
             vertical
-              ? "h-40 min-h-16 w-12 border px-1.5 py-8 lg:h-80 lg:w-14"
-              : "min-h-[76px] min-w-16 self-stretch border-r px-4 py-1.5",
-            riichi ? "bg-riichi text-riichi-ink" : "bg-surface text-muted",
+              ? "h-40 min-h-16 w-14 border px-1 py-4 text-sm lg:h-80 lg:w-16"
+              : "min-h-12 min-w-16 self-stretch px-3 py-1.5",
+            riichi
+              ? "border border-rule bg-riichi text-riichi-ink"
+              : "border border-rule bg-riichi-rest text-riichi-rest-ink",
           )}
         >
-          <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
-            {t("compass.riichi")}
+          <span
+            className={clsx(
+              "flex items-center justify-center gap-1",
+              vertical ? "flex-col [writing-mode:vertical-rl]" : "flex-col",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "h-6 w-[5px] rounded-[3px]",
+                riichi ? "bg-riichi-ink" : "bg-riichi",
+              )}
+            />
+            <span>{t("compass.riichi")}</span>
           </span>
         </button>
-        {playerLabel && (
-          <div className="border border-grid bg-surface p-0.5 lg:p-1">
-            <H>{playerLabel}</H>
-          </div>
-        )}
       </div>
       <div
         className={clsx(
           vertical
-            ? "flex h-full w-fit flex-col p-1.5 lg:px-4 lg:py-2"
-            : "flex min-h-[76px] w-full flex-row p-1.5 lg:px-2 lg:py-2",
+            ? "flex h-full w-fit flex-col justify-between p-1.5 lg:px-4 lg:py-2"
+            : "flex min-h-12 w-full min-w-0 flex-row p-1.5 lg:px-2 lg:py-2",
           "items-center justify-between",
           ownSeat && !vertical ? "bg-own-seat" : "bg-surface",
         )}
@@ -113,7 +122,7 @@ export default function ScoreDisplay({
                 ? "h-5 w-12 [writing-mode:vertical-rl] lg:w-20"
                 : "h-12 w-6 lg:h-20",
             isSanma ? "lg:text-sm" : "lg:text-lg",
-            "text-center text-[13px] font-semibold tabular-nums text-muted",
+            "text-center font-mono text-[13px] font-semibold tabular-nums text-muted",
           )}
         >
           {dices.map((x, i, a) => (
@@ -123,10 +132,30 @@ export default function ScoreDisplay({
             </>
           ))}
         </span>
+        {playerLabel ? (
+          <span
+            className={clsx(
+              "min-w-0 truncate px-1 text-[13px] text-muted",
+              vertical
+                ? "max-h-16 [writing-mode:vertical-rl]"
+                : "flex-1 text-center",
+            )}
+          >
+            {playerLabel}
+          </span>
+        ) : null}
         <button
           className={clsx(
-            "text-[30px] font-bold tabular-nums text-ink",
-            vertical ? "h-52 w-12 lg:w-20" : "min-h-12 w-52 lg:h-16",
+            "font-mono font-bold tabular-nums text-ink",
+            vertical
+              ? "h-52 w-12 text-[30px] lg:w-20"
+              : ownSeat
+                ? playerLabel
+                  ? "min-h-14 w-auto min-w-[6.5rem] shrink-0 px-1 text-[32px] lg:h-20"
+                  : "min-h-14 w-52 max-w-full text-[40px] lg:h-20"
+                : playerLabel
+                  ? "min-h-12 w-auto min-w-[6.5rem] shrink-0 px-1 text-[28px] lg:h-16"
+                  : "min-h-12 w-52 max-w-full text-[30px] lg:h-16",
           )}
           onClick={onScoreClick}
         >

@@ -34,8 +34,9 @@ async function openCompassAsSeat(
   return { context, page };
 }
 
-// Score buttons in DOM order are the Compass slots: own Seat first, then
-// clockwise (stacked list or four-way bottom, right, top, left).
+// Score buttons in DOM order. Stacked Thumb Deck lists opponents above and
+// the own Seat last. Four-way keeps own Seat first in DOM order (bottom),
+// then clockwise.
 async function scoreButtonsInDomOrder(page: Page): Promise<string[]> {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll('button'))
@@ -45,7 +46,7 @@ async function scoreButtonsInDomOrder(page: Page): Promise<string[]> {
 }
 
 test.describe('Compass seat rotation', () => {
-  test('stacked default: each viewer sees their own Seat first', async ({ browser }) => {
+  test('stacked default: opponents above, own Seat at the bottom', async ({ browser }) => {
     const east = await openCompassAsSeat(browser, '1');
     const south = await openCompassAsSeat(browser, '2');
     try {
@@ -55,12 +56,12 @@ test.describe('Compass seat rotation', () => {
       await expect(south.page.locator('[data-compass-layout="stacked"]')).toBeVisible({
         timeout: 5000,
       });
-      // East viewer: own Seat (21000) then clockwise East, South, West, North.
+      // East viewer: opponents South, West, North, then own East at the bottom.
       await expect.poll(() => scoreButtonsInDomOrder(east.page), { timeout: 5000 })
-        .toEqual(['21000', '22000', '23000', '24000']);
-      // South viewer, same game: own Seat is South (22000), then West, North, East.
-      await expect.poll(() => scoreButtonsInDomOrder(south.page), { timeout: 5000 })
         .toEqual(['22000', '23000', '24000', '21000']);
+      // South viewer: opponents West, North, East, then own South at the bottom.
+      await expect.poll(() => scoreButtonsInDomOrder(south.page), { timeout: 5000 })
+        .toEqual(['23000', '24000', '21000', '22000']);
     } finally {
       await east.context.close();
       await south.context.close();

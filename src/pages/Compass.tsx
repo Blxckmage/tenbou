@@ -55,7 +55,7 @@ export default function Compass({
   }, [game, navigate, roomCode]);
 
   return (
-    <div className="h-screen w-screen bg-bg text-ink">
+    <div className="h-dvh min-h-dvh w-screen bg-bg text-ink">
       {game == null ? (
         <div className="flex h-screen w-screen flex-col items-center justify-center">
           <div className="loading-spinner h-24 w-24 fill-ink">
@@ -122,7 +122,7 @@ function CompassWithGame({
   };
 
   const shareBadge = roomCode ? (
-    <div className="fixed top-2 left-2 z-10">
+    <div className="z-10 mx-3 mt-2 self-start">
       <Button small onClick={() => setOpenShareDialog(true)}>
         <span className="font-mono text-base tabular-nums lg:text-xl">{roomCode}</span>
       </Button>
@@ -172,6 +172,21 @@ function CompassWithGame({
 
   const pen = db.usePen();
   const presence = db.usePresence();
+  const seats = db.useSeats();
+  const nicknameForSeat = (ix: number) => {
+    if (!roomCode) {
+      return undefined;
+    }
+    const seat = String(ix + 1);
+    const assignment = seats.find((entry) => entry.seat === seat);
+    if (!assignment) {
+      return undefined;
+    }
+    return (
+      presence.find((entry) => entry.clientId === assignment.clientId)
+        ?.nickname ?? undefined
+    );
+  };
   const blockingHolder = roomCode ? (pen.deniedBy ?? pen.holder) : null;
   // The badge names the phone by its Nickname, never by a Seat or an account.
   const holderLabel = nicknameOf(presence, blockingHolder) ?? "";
@@ -206,7 +221,7 @@ function CompassWithGame({
   // Presence is keyed by ClientId: phones come and go without ever becoming a
   // Seat. Only a Room shows it; the offline Compass shows no presence UI.
   const presencePanel = roomCode ? (
-    <div className="fixed top-14 left-2 z-10 max-w-40 border border-rule bg-surface px-2 py-1 text-sm text-ink">
+    <div className="z-10 mx-3 mt-2 max-w-40 self-start border border-rule bg-surface px-2 py-1 text-sm text-ink">
       <div>{t("presence.title", { count: presence.length })}</div>
       <ul>
         {presence.map((entry) => (
@@ -284,26 +299,76 @@ function CompassWithGame({
     ix: seatIndexAtDisplayPosition(slot.position, playerSeat, seatCount),
   }));
 
+  const roundHead = (
+    <div className="flex h-[60px] w-full items-center justify-between gap-3 border-b border-rule bg-surface px-3">
+      <div className="flex h-11 w-11 items-center justify-center overflow-hidden border border-grid bg-surface p-1">
+        <Tile tile={`${roundWind}z`} fit />
+      </div>
+      <div className="flex min-w-0 flex-col items-center">
+        <span className="text-lg leading-tight">
+          {getWindNameTranslated(roundWind)(t)} {round}
+        </span>
+        <span className="flex items-center gap-3 font-mono text-sm tabular-nums">
+          <span className="text-honba">{repeats}</span>
+          <span className="text-riichi">{riichiSticks}</span>
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <CircleButton aria-label={t("common.back")} onClick={leave}>
+          <HiArrowLeft />
+        </CircleButton>
+        <CircleButton
+          aria-label={t("compass.otherActions")}
+          onClick={() => setOpenAdvancedDialog(true)}
+        >
+          <HiCog />
+        </CircleButton>
+      </div>
+    </div>
+  );
+
   return fourWay ? (
-    <div className="relative h-screen w-screen" data-compass-layout="four-way">
-      {shareBadge}
-      {presencePanel}
+    <div className="relative h-dvh min-h-dvh w-screen overflow-hidden" data-compass-layout="four-way">
       {penBanner}
       {displaySlots.map((slot) =>
         slot.position === 3 && settings.sanma != null ? null : (
-          <div key={slot.position} className={slot.outerClass}>
-            <div className={slot.innerClass}>
-              <ScoreDisplayInCompass
-                vertical={slot.vertical}
-                ix={slot.ix}
-                oldScores={oldScores}
-                game={game}
-                ownSeat={slot.position === 0}
-                markOwnSeat={false}
-                onScoreClick={() => setScoreUpdater(slot.ix)}
-                onTileClick={() => setWinner(slot.ix)}
-                onRiichiClick={() => void toggleRiichiStick(slot.ix)}
-              />
+          <div
+            key={slot.position}
+            className={
+              slot.position === 0
+                ? "absolute right-0 bottom-0 left-0 flex justify-center"
+                : slot.position === 2
+                  ? "absolute top-0 right-0 left-0 flex justify-center"
+                  : slot.position === 1
+                    ? "absolute top-1/2 right-0 -translate-y-1/2"
+                    : "absolute top-1/2 left-0 -translate-y-1/2"
+            }
+          >
+            <div
+              className={
+                slot.vertical
+                  ? "h-[calc(100dvh-16rem)] w-fit"
+                  : "w-[min(100vw,28rem)]"
+              }
+            >
+              <div
+                className={
+                  slot.position === 1 || slot.position === 2 ? "rotate-180" : ""
+                }
+              >
+                <ScoreDisplayInCompass
+                  vertical={slot.vertical}
+                  ix={slot.ix}
+                  oldScores={oldScores}
+                  game={game}
+                  ownSeat={slot.position === 0}
+                  markOwnSeat={slot.position === 0}
+                  playerLabel={nicknameForSeat(slot.ix)}
+                  onScoreClick={() => setScoreUpdater(slot.ix)}
+                  onTileClick={() => setWinner(slot.ix)}
+                  onRiichiClick={() => void toggleRiichiStick(slot.ix)}
+                />
+              </div>
             </div>
           </div>
         ),
@@ -371,7 +436,7 @@ function CompassWithGame({
             <span>
               {getWindNameTranslated(roundWind)(t)} {round}
             </span>
-            <span className="flex flex-row items-center justify-center gap-x-4 tabular-nums">
+            <span className="flex flex-row items-center justify-center gap-x-4 font-mono tabular-nums">
               <span className="flex flex-row items-center justify-center gap-x-2 text-honba">
                 <span
                   className={clsx(
@@ -432,77 +497,48 @@ function CompassWithGame({
               <HiCog />
             </CircleButton>
           </div>
+          {shareBadge}
+          {presencePanel}
         </div>
       </div>
     </div>
   ) : (
-    <div className="flex flex-row justify-center" data-compass-layout="stacked">
-      {shareBadge}
-      {presencePanel}
+    <div className="flex h-dvh min-h-dvh flex-col" data-compass-layout="stacked">
       {penBanner}
-      <div className="h-screen w-full overflow-y-auto">
-        <div className="flex min-h-screen w-full flex-col items-center justify-center gap-y-0">
-          <div
-            data-1c1
-            className="flex w-full items-center justify-between gap-4 border-b border-rule bg-surface px-4 py-2"
-          >
-            <div className="flex flex-col items-center justify-center">
-              <div className="flex h-16 w-16 items-center justify-center overflow-hidden border border-grid bg-surface p-1.5">
-                <Tile tile={`${roundWind}z`} fit />
-              </div>
-            </div>
-            <span className="flex flex-col items-center justify-between gap-y-2 text-xl lg:text-4xl">
-              <span>
-                {getWindNameTranslated(roundWind)(t)} {round}
-              </span>
-              <span className="flex flex-row items-center justify-center gap-x-4 tabular-nums">
-                <span className="flex flex-row items-center justify-center gap-x-2 text-honba">
-                  <span className="mt-2 rotate-90 lg:mt-2">
-                    ⠿
-                  </span>
-                  <span>{repeats}</span>
-                </span>
-                <span className="flex flex-row items-center justify-center gap-x-2 text-riichi">
-                  <span>●</span>
-                  <span>{riichiSticks}</span>
-                </span>
-              </span>
-            </span>
-            <div className="flex flex-col gap-2">
-              <CircleButton
-                aria-label={t("common.back")}
-                onClick={() => {
-                  leave();
-                }}
-              >
-                <HiArrowLeft />
-              </CircleButton>
-              <CircleButton
-                aria-label={t("compass.otherActions")}
-                onClick={() => {
-                  setOpenAdvancedDialog(true);
-                }}
-              >
-                <HiCog />
-              </CircleButton>
-            </div>
-          </div>
-          {displaySlots.map((slot) =>
-            slot.position === 3 && settings.sanma != null ? null : (
-              <div key={slot.position} className="w-full">
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col">
+        {roundHead}
+        {shareBadge}
+        {presencePanel}
+        <div className="flex min-h-0 flex-[3] flex-col">
+          {displaySlots
+            .filter((slot) => slot.position !== 0)
+            .filter((slot) => !(slot.position === 3 && settings.sanma != null))
+            .map((slot) => (
+              <div key={slot.position} className="flex min-h-0 flex-1 flex-col">
                 <ScoreDisplayInCompass
                   ix={slot.ix}
                   oldScores={oldScores}
                   game={game}
-                  ownSeat={slot.position === 0}
-                  markOwnSeat
+                  playerLabel={nicknameForSeat(slot.ix)}
                   onScoreClick={() => setScoreUpdater(slot.ix)}
                   onTileClick={() => setWinner(slot.ix)}
                   onRiichiClick={() => void toggleRiichiStick(slot.ix)}
                 />
               </div>
-            ),
-          )}
+            ))}
+        </div>
+        <div className="flex min-h-0 flex-[2] flex-col border-t-2 border-rule border-l-[3px] border-accent bg-own-seat">
+          <ScoreDisplayInCompass
+            ix={displaySlots[0].ix}
+            oldScores={oldScores}
+            game={game}
+            ownSeat
+            markOwnSeat
+            playerLabel={nicknameForSeat(displaySlots[0].ix)}
+            onScoreClick={() => setScoreUpdater(displaySlots[0].ix)}
+            onTileClick={() => setWinner(displaySlots[0].ix)}
+            onRiichiClick={() => void toggleRiichiStick(displaySlots[0].ix)}
+          />
         </div>
       </div>
       {scoreUpdater != null && (
