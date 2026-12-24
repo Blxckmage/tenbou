@@ -8,6 +8,7 @@ import { DefaultSettings } from "../../shared/game";
 import { JoinRoomDialog } from "../components/home/JoinRoomDialog";
 import { NewCompassDialog } from "../components/home/NewCompassDialog";
 import PreferencesDialog from "../components/home/PreferencesDialog";
+import CustomDialog from "../components/layout/CustomDialog";
 import { HTrans } from "../components/text/Localized";
 import { type CalculatorState, type CompassState } from "../lib/states";
 import { useDb } from "../providers/DbProvider";
@@ -80,43 +81,12 @@ export default function App() {
             type="button"
             className="inline min-h-11 text-ink underline"
             aria-expanded={helpOpen}
-            onClick={() => setHelpOpen((open) => !open)}
+            aria-haspopup="dialog"
+            onClick={() => setHelpOpen(true)}
           >
             {t("home.howToUse")}
           </button>
         </p>
-
-        {helpOpen && (
-          <ul className="mt-2 flex min-h-0 flex-1 list-disc flex-col gap-y-2 overflow-y-auto px-8 text-sm text-ink">
-            <li>
-              <HTrans i18nKey="home.help.createCompass" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.addRiichiSticks" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.transferScores" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.howToInput" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.manuallyEditScores" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.manuallyEditRounds" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.placePhone" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.useCalculator" />
-            </li>
-            <li>
-              <HTrans i18nKey="home.help.useReference" />
-            </li>
-          </ul>
-        )}
 
         <div className="mt-auto flex flex-col px-4 pt-6 pb-3">
           <button
@@ -204,6 +174,42 @@ export default function App() {
       )}
       {openPreferencesDialog && (
         <PreferencesDialog onClose={() => setOpenPreferencesDialog(false)} />
+      )}
+      {helpOpen && (
+        <CustomDialog
+          title={t("home.howToUse")}
+          onClose={() => setHelpOpen(false)}
+        >
+          <ul className="flex max-h-[85dvh] list-disc flex-col gap-y-2 overflow-y-auto px-4 text-sm text-ink">
+            <li>
+              <HTrans i18nKey="home.help.createCompass" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.addRiichiSticks" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.transferScores" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.howToInput" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.manuallyEditScores" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.manuallyEditRounds" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.placePhone" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.useCalculator" />
+            </li>
+            <li>
+              <HTrans i18nKey="home.help.useReference" />
+            </li>
+          </ul>
+        </CustomDialog>
       )}
     </div>
   );

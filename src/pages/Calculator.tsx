@@ -662,7 +662,7 @@ function CalculatorWithGame({
             }}
           />
         )}
-        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-start gap-y-2 overflow-y-auto">
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-start gap-y-2 overflow-y-auto pb-3">
           {prefersQuick ? (
             <>
               <div
@@ -739,7 +739,7 @@ function CalculatorWithGame({
                 </div>
               </div>
               <div
-                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 border-t border-rule bg-surface p-2"
+                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 border-t border-rule bg-surface p-2 pb-6"
               >
                 <h1 className="text-3xl lg:text-4xl">
                   {t("calc.fuReference.$")}
@@ -1427,7 +1427,9 @@ function CalculatorWithGame({
                   <p className="truncate text-sm text-muted">
                     {scoreResult?.agari != null
                       ? `${scoreResult.han} han ${scoreResult.fu} fu, ${t("calc.yakuCount", { count: scoreResult.yaku.length })}`
-                      : t("calc.notEnoughTiles")}
+                      : tileCount < 14
+                        ? t("calc.notEnoughTiles")
+                        : t("calc.tilesNotValid")}
                   </p>
                   <p className="font-mono text-3xl font-bold tabular-nums text-ink">
                     {scoreResult?.agari != null ? scoreResult.points.total : "—"}{" "}
@@ -1444,7 +1446,7 @@ function CalculatorWithGame({
                 </button>
               </div>
               {detailsOpen && (
-                <div className="max-h-48 overflow-y-auto">
+                <div className="max-h-[40dvh] overflow-y-auto">
                   <ScoreResult
                     tileCount={tileCount}
                     result={scoreResult}

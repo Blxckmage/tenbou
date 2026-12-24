@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
-import { HiArrowLeft, HiArrowUp, HiCog } from "react-icons/hi";
+import { HiArrowLeft, HiCog } from "react-icons/hi";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { type Game } from "../../shared/game";
@@ -112,6 +112,7 @@ function CompassWithGame({
   const [useFourWayCompass] = useLocalStorage("useFourWayCompass");
   const fourWay = useFourWayCompass === "true";
   const [openShareDialog, setOpenShareDialog] = useState(false);
+  const [presenceOpen, setPresenceOpen] = useState(false);
 
   const leave = () => {
     if (onLeave) {
@@ -122,11 +123,13 @@ function CompassWithGame({
   };
 
   const shareBadge = roomCode ? (
-    <div className="z-10 mx-3 mt-2 self-start">
-      <Button small onClick={() => setOpenShareDialog(true)}>
-        <span className="font-mono text-base tabular-nums lg:text-xl">{roomCode}</span>
-      </Button>
-    </div>
+    <button
+      type="button"
+      className="min-h-9 border border-rule bg-surface px-2 font-mono text-sm tabular-nums text-ink"
+      onClick={() => setOpenShareDialog(true)}
+    >
+      {roomCode}
+    </button>
   ) : null;
   const shareDialog =
     openShareDialog && roomCode ? (
@@ -220,17 +223,29 @@ function CompassWithGame({
     ) : null;
   // Presence is keyed by ClientId: phones come and go without ever becoming a
   // Seat. Only a Room shows it; the offline Compass shows no presence UI.
-  const presencePanel = roomCode ? (
-    <div className="z-10 mx-3 mt-2 max-w-40 self-start border border-rule bg-surface px-2 py-1 text-sm text-ink">
-      <div>{t("presence.title", { count: presence.length })}</div>
-      <ul>
-        {presence.map((entry) => (
-          <li key={entry.clientId} className="truncate">
-            {entry.nickname}
-            {entry.clientId === pen.holder ? " ✎" : ""}
-          </li>
-        ))}
-      </ul>
+  const roomBar = roomCode ? (
+    <div className="relative z-10">
+      <div className="flex h-11 items-center justify-between gap-2 border-b border-rule bg-surface px-3">
+        {shareBadge}
+        <button
+          type="button"
+          className="min-h-9 truncate px-2 text-sm text-ink"
+          aria-expanded={presenceOpen}
+          onClick={() => setPresenceOpen((open) => !open)}
+        >
+          {t("presence.title", { count: presence.length })}
+        </button>
+      </div>
+      {presenceOpen && (
+        <ul className="absolute top-11 right-0 z-20 max-h-40 w-48 overflow-y-auto border border-rule bg-surface px-2 py-1 text-sm text-ink">
+          {presence.map((entry) => (
+            <li key={entry.clientId} className="truncate">
+              {entry.nickname}
+              {entry.clientId === pen.holder ? " ✎" : ""}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   ) : null;
 
@@ -338,17 +353,19 @@ function CompassWithGame({
               slot.position === 0
                 ? "absolute right-0 bottom-0 left-0 flex justify-center"
                 : slot.position === 2
-                  ? "absolute top-0 right-0 left-0 flex justify-center"
+                  ? roomCode
+                    ? "absolute top-11 right-0 left-0 flex justify-center"
+                    : "absolute top-0 right-0 left-0 flex justify-center"
                   : slot.position === 1
-                    ? "absolute top-1/2 right-0 -translate-y-1/2"
-                    : "absolute top-1/2 left-0 -translate-y-1/2"
+                    ? "absolute top-1/2 right-0 -translate-y-1/2 portrait:top-28 portrait:bottom-28 portrait:translate-y-0"
+                    : "absolute top-1/2 left-0 -translate-y-1/2 portrait:top-28 portrait:bottom-28 portrait:translate-y-0"
             }
           >
             <div
               className={
                 slot.vertical
-                  ? "h-[calc(100dvh-16rem)] w-fit"
-                  : "w-[min(100vw,28rem)]"
+                  ? "w-fit portrait:h-full landscape:h-[min(70vh,70vw)]"
+                  : "w-full max-w-[28rem]"
               }
             >
               <div
@@ -358,6 +375,7 @@ function CompassWithGame({
               >
                 <ScoreDisplayInCompass
                   vertical={slot.vertical}
+                  tileFirst={slot.vertical && slot.position === 3}
                   ix={slot.ix}
                   oldScores={oldScores}
                   game={game}
@@ -401,104 +419,70 @@ function CompassWithGame({
       )}
       {openNewRoomDialog && newRoomDialog}
       {shareDialog}
+      {roomBar && (
+        <div className="absolute top-0 right-0 left-0 z-20">{roomBar}</div>
+      )}
       <div
         data-1c1
         className={clsx(
           "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border border-rule bg-surface",
-          "portrait:h-[min(min(70vw,70vh),calc(100vh-16rem))] portrait:p-1.5 portrait:lg:h-[min(min(70vw,70vh),calc(100vh-24rem))] portrait:lg:px-2 portrait:lg:py-2",
+          "portrait:flex portrait:w-[136px] portrait:flex-col portrait:items-center portrait:gap-1.5 portrait:p-2.5",
           "landscape:w-[min(min(70vw,70vh),calc(100vw-16rem))] landscape:p-1.5 landscape:lg:w-[min(min(70vw,70vh),calc(100vw-24rem))] landscape:lg:px-2 landscape:lg:py-2",
         )}
       >
-        <div
-          className={clsx(
-            "flex items-center justify-between gap-4",
-            "portrait:h-full portrait:flex-col",
-            "landscape:w-full landscape:flex-row",
-          )}
-        >
-          <div
-            className={clsx(
-              "portrait:mx-2 portrait:-my-2 portrait:rotate-90",
-              "flex flex-col items-center justify-center",
-            )}
-          >
-            <div className="flex h-16 w-16 items-center justify-center overflow-hidden border border-grid bg-surface p-1.5">
-              <Tile tile={`${roundWind}z`} fit />
-            </div>
+        <div className="hidden w-full flex-col items-center gap-1.5 portrait:flex">
+          <div className="flex h-10 w-10 items-center justify-center overflow-hidden border border-grid bg-surface p-1">
+            <Tile tile={`${roundWind}z`} fit />
           </div>
-          <span
-            className={clsx(
-              "flex items-center justify-between gap-y-2 text-xl lg:text-4xl",
-              "portrait:flex-col-reverse portrait:[writing-mode:vertical-lr]",
-              "landscape:flex-col",
-            )}
-          >
+          <span className="text-lg leading-tight">
+            {getWindNameTranslated(roundWind)(t)} {round}
+          </span>
+          <span className="flex items-center gap-3 font-mono text-sm tabular-nums">
+            <span className="text-honba">{repeats}</span>
+            <span className="text-riichi">{riichiSticks}</span>
+          </span>
+          <div className="flex flex-row gap-2">
+            <CircleButton aria-label={t("common.back")} onClick={leave}>
+              <HiArrowLeft />
+            </CircleButton>
+            <CircleButton
+              aria-label={t("compass.otherActions")}
+              onClick={() => setOpenAdvancedDialog(true)}
+            >
+              <HiCog />
+            </CircleButton>
+          </div>
+        </div>
+        <div className="hidden w-full items-center justify-between gap-4 landscape:flex">
+          <div className="flex h-16 w-16 items-center justify-center overflow-hidden border border-grid bg-surface p-1.5">
+            <Tile tile={`${roundWind}z`} fit />
+          </div>
+          <span className="flex flex-col items-center justify-between gap-y-2 text-xl lg:text-4xl">
             <span>
               {getWindNameTranslated(roundWind)(t)} {round}
             </span>
             <span className="flex flex-row items-center justify-center gap-x-4 font-mono tabular-nums">
               <span className="flex flex-row items-center justify-center gap-x-2 text-honba">
-                <span
-                  className={clsx(
-                    "rotate-90",
-                    "portrait:mr-0.5 portrait:lg:mr-2",
-                    "landscape:mt-2 landscape:lg:mt-2",
-                  )}
-                >
-                  ⠿
-                </span>
+                <span className="mt-2 rotate-90">⠿</span>
                 <span>{repeats}</span>
               </span>
               <span className="flex flex-row items-center justify-center gap-x-2 text-riichi">
-                <span
-                  className={clsx(
-                    "portrait:mr-0.5 portrait:lg:mr-2",
-                  )}
-                >
-                  ●
-                </span>
+                <span>●</span>
                 <span>{riichiSticks}</span>
               </span>
             </span>
           </span>
-          <div
-            className={clsx(
-              "flex gap-2",
-              "portrait:flex-row-reverse",
-              "landscape:flex-col",
-            )}
-          >
-            <div className="portrait:hidden">
-              <CircleButton
-                aria-label={t("common.back")}
-                onClick={() => {
-                  leave();
-                }}
-              >
-                <HiArrowLeft />
-              </CircleButton>
-            </div>
-            <div className="landscape:hidden">
-              <CircleButton
-                aria-label={t("common.back")}
-                onClick={() => {
-                  leave();
-                }}
-              >
-                <HiArrowUp />
-              </CircleButton>
-            </div>
+          <div className="flex flex-col gap-2">
+            <CircleButton aria-label={t("common.back")} onClick={leave}>
+              <HiArrowLeft />
+            </CircleButton>
             <CircleButton
               aria-label={t("compass.otherActions")}
-              onClick={() => {
-                setOpenAdvancedDialog(true);
-              }}
+              onClick={() => setOpenAdvancedDialog(true)}
             >
               <HiCog />
             </CircleButton>
           </div>
-          {shareBadge}
-          {presencePanel}
         </div>
       </div>
     </div>
@@ -507,8 +491,7 @@ function CompassWithGame({
       {penBanner}
       <div className="mx-auto flex h-full w-full max-w-3xl flex-col">
         {roundHead}
-        {shareBadge}
-        {presencePanel}
+        {roomBar}
         <div className="flex min-h-0 flex-[3] flex-col">
           {displaySlots
             .filter((slot) => slot.position !== 0)
@@ -527,7 +510,7 @@ function CompassWithGame({
               </div>
             ))}
         </div>
-        <div className="flex min-h-0 flex-[2] flex-col border-t-2 border-rule border-l-[3px] border-accent bg-own-seat">
+        <div className="flex min-h-0 flex-[2] flex-col border-t-2 border-t-rule bg-own-seat">
           <ScoreDisplayInCompass
             ix={displaySlots[0].ix}
             oldScores={oldScores}
@@ -578,6 +561,7 @@ function ScoreDisplayInCompass({
   ix,
   oldScores,
   vertical = false,
+  tileFirst = false,
   ownSeat = false,
   markOwnSeat = false,
   onScoreClick,
@@ -589,6 +573,7 @@ function ScoreDisplayInCompass({
   ix: number;
   oldScores?: number[];
   vertical?: boolean;
+  tileFirst?: boolean;
   ownSeat?: boolean;
   markOwnSeat?: boolean;
   onScoreClick?: () => void;
@@ -600,6 +585,7 @@ function ScoreDisplayInCompass({
   return (
     <ScoreDisplay
       vertical={vertical}
+      tileFirst={tileFirst}
       score={scores[ix]}
       oldScore={oldScores?.[ix]}
       riichi={riichi[ix]}
