@@ -22,8 +22,8 @@ export function SuitRow({
   onClick?: (tile: TileCode) => void;
 }) {
   return (
-    <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
-      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
+    <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0 border border-grid">
+      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0">
         {(sanma && suit === "m"
           ? [TilesBySuit[suit][0], TilesBySuit[suit][8]]
           : TilesBySuit[suit].slice(0, 5)
@@ -37,7 +37,7 @@ export function SuitRow({
           />
         ))}
       </div>
-      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
+      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0">
         {(sanma && suit === "m" ? [] : TilesBySuit[suit].slice(5)).map((t) => (
           <TileButton
             key={t}
@@ -76,8 +76,8 @@ export function HonorRow({
   action: Action | null;
 }) {
   return (
-    <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
-      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
+    <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0 border border-grid">
+      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0">
         {TilesBySuit.z.slice(0, 4).map((t) => (
           <TileButton
             key={t}
@@ -88,7 +88,7 @@ export function HonorRow({
           />
         ))}
       </div>
-      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-1 lg:gap-2">
+      <div className="flex min-w-min flex-row flex-wrap items-center justify-center gap-0">
         {TilesBySuit.z.slice(4).map((t) => (
           <TileButton
             key={t}

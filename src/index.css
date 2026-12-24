@@ -1,2 +1,159 @@
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme=dark] *:not([data-theme=light])));
+
+:root {
+  --bg: #eef1ec;
+  --surface: #fafbf8;
+  --ownSeat: #dce7e6;
+  --disabled: #dfe3dd;
+  --disabledInk: #4c5552;
+  --rule: #14191a;
+  --grid: #cbd4d1;
+  --text: #14191a;
+  --muted: #4b5654;
+  --accent: #1d4a55;
+  --accentInk: #fafbf8;
+  --focus: #1d4a55;
+  --riichiRest: #f6dedb;
+  --riichiRestInk: #14191a;
+  --riichi: #a3160a;
+  --riichiInk: #ffffff;
+  --dealer-tile-filter: brightness(0) invert(1);
+  --honba: #7a4b22;
+  --positive: #1f6b3a;
+  --danger: #8f1409;
+}
+
+html[data-theme="dark"] {
+  --bg: #111716;
+  --surface: #263130;
+  --ownSeat: #243a3c;
+  --disabled: #181f1e;
+  --disabledInk: #adbab7;
+  --rule: #e5ecea;
+  --grid: #3c4a48;
+  --text: #ebf0ee;
+  --muted: #b0beba;
+  --accent: #84bcb4;
+  --accentInk: #0b1f1e;
+  --focus: #84bcb4;
+  --riichiRest: #452320;
+  --riichiRestInk: #ebf0ee;
+  --riichi: #e0503c;
+  --riichiInk: #1c0908;
+  --dealer-tile-filter: brightness(0);
+  --honba: #d2a06e;
+  --positive: #86d39d;
+  --danger: #f28a78;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-rule: var(--rule);
+  --color-grid: var(--grid);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accentInk);
+  --color-focus: var(--focus);
+  --color-riichi: var(--riichi);
+  --color-riichi-ink: var(--riichiInk);
+  --color-riichi-rest: var(--riichiRest);
+  --color-riichi-rest-ink: var(--riichiRestInk);
+  --color-honba: var(--honba);
+  --color-positive: var(--positive);
+  --color-danger: var(--danger);
+  --color-disabled: var(--disabled);
+  --color-disabled-ink: var(--disabledInk);
+  --color-own-seat: var(--ownSeat);
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "PingFang SC", "Meiryo", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-full: 0px;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+}
+
+.tabular-nums,
+.font-mono,
+code {
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+[role="tab"],
+.interactive-tile {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input,
+textarea,
+select {
+  font-size: max(16px, 1em);
+}
+
+html[data-theme="dark"] .github-corner {
+  filter: invert(1);
+}
+
+.dealer-tile-glyph {
+  filter: var(--dealer-tile-filter);
+}
+
+.riichi-counter-ink {
+  color: var(--riichi);
+}
+
+html[data-theme="dark"] .riichi-counter-ink {
+  color: #f28a78;
+}
+
+html[data-theme="dark"] .bright-tile-face {
+  background-color: #fafbf8;
+  color: #14191a;
+}
+
+html[data-theme="dark"] .bright-tile-face-disabled {
+  background-color: #181f1e;
+  color: #adbab7;
+}
+
+html[data-theme="dark"] .bright-tile-face-disabled img {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-count-anim,
+  .loading-spinner,
+  .loading-spinner * {
+    animation: none !important;
+  }
+
+  .loading-spinner animate {
+    display: none;
+  }
+}

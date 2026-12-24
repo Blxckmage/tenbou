@@ -106,6 +106,11 @@ export class MockRoomServer {
     return this;
   }
 
+  withRound(roundWind: string, round: number, repeats = 0): MockRoomServer {
+    this.game = { ...this.game, roundWind, round, repeats };
+    return this;
+  }
+
   withOccupiedSeats(...seats: string[]): MockRoomServer {
     this.others = seats.map((seat, i) => ({
       clientId: `phone-${i + 2}`,
@@ -134,7 +139,20 @@ export class MockRoomServer {
       if (message.t === 'hello') {
         this.onHello(live, message);
       } else if (message.t === 'acquire' || message.t === 'takeover') {
+        const previous = this.penHolder;
         this.penHolder = live.clientId;
+        if (
+          message.t === 'takeover' &&
+          previous != null &&
+          previous !== live.clientId
+        ) {
+          for (const socket of this.sockets) {
+            if (socket.clientId === previous) {
+              this.send(socket.ws, { t: 'pen-lost', winner: live.clientId });
+            }
+          }
+        }
+        this.broadcast({ t: 'pen', holder: this.penHolder });
         this.broadcastState();
       } else if (message.t === 'release') {
         this.penHolder = null;

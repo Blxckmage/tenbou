@@ -168,7 +168,7 @@ function RoomView({ code }: { code: string }) {
           {/* A dropped Client is a Viewer: the stale board stays visible but
               nothing on it can be tapped until the server resyncs. */}
           <div className="fixed inset-0 z-20 cursor-wait" aria-hidden="true" />
-          <div className="fixed top-2 left-1/2 z-30 -translate-x-1/2 rounded-lg bg-amber-300 px-3 py-1 text-sm text-black shadow">
+          <div className="fixed top-2 left-1/2 z-30 -translate-x-1/2 border border-rule bg-surface px-3 py-1 text-sm text-ink">
             {t("compass.reconnecting")}
           </div>
         </>
@@ -186,9 +186,9 @@ function NicknamePrompt({ onSubmit }: { onSubmit: (nickname: string) => void }) 
   const label = nickname.trim();
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-bg text-ink">
       <form
-        className="flex flex-col items-center justify-center gap-y-2"
+        className="flex w-full max-w-xl flex-col items-center justify-center gap-y-2 border border-rule bg-surface px-4 py-6"
         onSubmit={(e) => {
           e.preventDefault();
           if (label) {
@@ -204,7 +204,7 @@ function NicknamePrompt({ onSubmit }: { onSubmit: (nickname: string) => void }) 
             value={nickname}
             maxLength={32}
             placeholder={t("home.nicknamePlaceholder")}
-            className="h-10 w-64 rounded-xl bg-slate-300 p-2 text-center text-xl dark:bg-sky-900"
+            className="h-12 w-64 border border-rule bg-surface p-2 text-center text-xl text-ink"
             onChange={(e) => setNickname(e.target.value)}
           />
         </label>
@@ -240,8 +240,8 @@ function RoomError({
   const expired = message === "compass.roomExpired";
   const reload = message === "compass.roomProtocolMismatch";
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
-      <div className="font-mono">{t(message, { code })}</div>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-y-4 bg-bg text-ink">
+      <div className="border border-rule bg-surface px-4 py-4 font-mono">{t(message, { code })}</div>
       <Button
         onClick={() => {
           if (reload) {

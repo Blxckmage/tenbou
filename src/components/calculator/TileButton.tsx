@@ -1,8 +1,8 @@
 import clsx from "clsx";
-import { useMediaQuery } from "react-responsive";
 
 import useLocalStorage from "../../hooks/useLocalStorage";
 import { type TileCode } from "../../lib/hand";
+import { shortForTile } from "../../lib/tiles";
 import Tile from "../Tile";
 
 export default function TileButton<T extends TileCode | "00" = TileCode>({
@@ -14,6 +14,7 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
   forced = false,
   small = false,
   rotate = false,
+  size,
   onClick,
 }: {
   tile: T;
@@ -24,31 +25,50 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
   forced?: boolean;
   small?: boolean;
   rotate?: boolean;
+  size?: number;
   onClick?: (tile: T) => void;
 }) {
-  const isLg = useMediaQuery({ query: "(min-width: 1024px)" });
   const [brightTiles] = useLocalStorage("brightTiles");
+  const sizeStyle = size != null ? { width: size, height: size } : undefined;
+  const fit = size != null;
+
+  const face = (
+    <Tile
+      tile={tile}
+      small={small}
+      rotate={rotate}
+      fit={fit}
+      dealer={red}
+      dimmed={disabled}
+    />
+  );
+
+  const tone = disabled
+    ? "border-grid bg-disabled"
+    : red
+      ? "border-riichi bg-riichi text-riichi-ink"
+      : agari
+        ? "border-2 border-accent bg-surface"
+        : dora
+          ? "border-accent bg-surface"
+        : tile === "00"
+          ? "border-grid bg-disabled"
+          : "border-grid bg-surface";
 
   return forced ? (
     <div
       data-theme={brightTiles === "true" ? "light" : null}
+      style={sizeStyle}
       className={clsx(
-        small && !isLg ? "rounded-md" : "rounded-xl",
-        "shadow shadow-gray-400 dark:shadow-gray-800",
-        agari ? "animate-pulse" : "",
-        red
-          ? "bg-rose-500 dark:bg-red-700"
-          : dora
-            ? "bg-amber-100 dark:bg-emerald-800"
-            : tile === "00"
-              ? "bg-amber-400 dark:bg-gray-600"
-              : "bg-gray-50 dark:bg-gray-500",
+        "interactive-tile flex items-center justify-center overflow-hidden border",
+        tone,
       )}
     >
-      <Tile tile={tile} small={small} rotate={rotate} />
+      {face}
     </div>
   ) : (
     <button
+      aria-label={tile === "00" ? undefined : shortForTile(tile)[1]}
       onClick={
         onClick &&
         ((e) => {
@@ -58,20 +78,13 @@ export default function TileButton<T extends TileCode | "00" = TileCode>({
       }
       disabled={disabled}
       data-theme={brightTiles === "true" ? "light" : null}
+      style={sizeStyle}
       className={clsx(
-        small && !isLg ? "rounded-md" : "rounded-xl",
-        "shadow shadow-gray-400 disabled:opacity-50 dark:shadow-gray-800",
-        agari ? "animate-pulse" : "",
-        red
-          ? "bg-rose-500 enabled:group-hover:bg-rose-600 enabled:hover:bg-rose-600 dark:bg-red-700 dark:enabled:group-hover:bg-red-800 dark:enabled:hover:bg-red-800"
-          : dora
-            ? "bg-amber-100 enabled:group-hover:bg-amber-200 enabled:hover:bg-amber-200 dark:bg-emerald-800 dark:enabled:group-hover:bg-emerald-900 dark:enabled:hover:bg-emerald-900"
-            : tile === "00"
-              ? "bg-amber-400 enabled:group-hover:bg-amber-500 enabled:hover:bg-amber-500 dark:bg-gray-600 dark:enabled:group-hover:bg-gray-700 dark:enabled:hover:bg-gray-700"
-              : "bg-gray-100 enabled:group-hover:bg-gray-200 enabled:hover:bg-gray-200 dark:bg-gray-500 dark:enabled:group-hover:bg-gray-600 dark:enabled:hover:bg-gray-600",
+        "interactive-tile flex min-h-12 min-w-12 items-center justify-center overflow-hidden border disabled:opacity-100",
+        tone,
       )}
     >
-      <Tile tile={tile} small={small} rotate={rotate} />
+      {face}
     </button>
   );
 }

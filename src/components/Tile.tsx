@@ -10,10 +10,16 @@ export default function Tile({
   tile,
   small = false,
   rotate = false,
+  fit = false,
+  dealer = false,
+  dimmed = false,
 }: {
   tile: TileCode | "00";
   small?: boolean;
   rotate?: boolean;
+  fit?: boolean;
+  dealer?: boolean;
+  dimmed?: boolean;
 }) {
   const theme = useTheme();
   const [showTileName] = useLocalStorage("showTileName");
@@ -31,13 +37,15 @@ export default function Tile({
           rotate
             ? "h-6 min-h-6 w-8 lg:h-12 lg:min-h-12 lg:w-16"
             : "h-8 w-6 min-w-6 lg:h-16 lg:w-12 lg:min-w-12",
-          color === "red"
-            ? "text-red-600 dark:text-red-700"
-            : color === "green"
-              ? "text-green-700 dark:text-green-800"
-              : color === "blue"
-                ? "text-blue-800 dark:text-blue-900"
-                : "",
+          dealer
+            ? "text-riichi-ink"
+            : color === "red"
+              ? "text-danger"
+              : color === "green"
+                ? "text-positive"
+                : color === "blue"
+                  ? "text-accent"
+                  : "text-ink",
         )}
       >
         {text}
@@ -50,31 +58,51 @@ export default function Tile({
   return (
     <div
       className={clsx(
-        "relative flex flex-col items-center justify-center",
-        small
-          ? rotate
-            ? "h-12 min-h-12 w-16"
-            : "h-16 w-12 min-w-12"
-          : rotate
-            ? "h-12 min-h-12 w-16 lg:h-15 lg:min-h-15 lg:w-20"
-            : "h-16 w-12 min-w-12 lg:h-20 lg:w-15 lg:min-w-15",
+        "relative flex flex-col items-center justify-center overflow-hidden",
+        brightTiles === "true" && !dealer ? "bright-tile-face" : "",
+        brightTiles === "true" && !dealer && dimmed
+          ? "bright-tile-face-disabled"
+          : "",
+        fit
+          ? "h-full w-full"
+          : small
+            ? rotate
+              ? "h-12 min-h-12 w-16"
+              : "h-16 w-12 min-w-12"
+            : rotate
+              ? "h-12 min-h-12 w-16 lg:h-15 lg:min-h-15 lg:w-20"
+              : "h-16 w-12 min-w-12 lg:h-20 lg:w-15 lg:min-w-15",
       )}
     >
       <img
         src={file}
+        alt=""
         className={clsx(
-          "rounded-xl object-contain p-2",
-          small
-            ? rotate
-              ? "h-14 w-16 rotate-90"
-              : "h-16 w-12 lg:h-20"
-            : rotate
-              ? "h-14 w-16 rotate-90 lg:h-18 lg:w-20"
-              : "h-16 w-12 lg:h-20 lg:w-15",
+          "object-contain p-1",
+          fit
+            ? "h-full w-full"
+            : small
+              ? rotate
+                ? "h-14 w-16 rotate-90"
+                : "h-16 w-12 lg:h-20"
+              : rotate
+                ? "h-14 w-16 rotate-90 lg:h-18 lg:w-20"
+                : "h-16 w-12 lg:h-20 lg:w-15",
+          fit && rotate ? "rotate-90" : "",
+          dealer ? "dealer-tile-glyph" : "",
         )}
       ></img>
       {showTileName === "true" && (
-        <div className="absolute top-0 right-0 m-1 text-sm font-extrabold text-white [-webkit-text-stroke:1px_black] text-shadow-black text-shadow-sm">
+        <div
+          className={clsx(
+            "absolute top-0 right-0 m-1 text-sm font-extrabold",
+            dealer
+              ? "text-riichi-ink"
+              : brightTiles === "true"
+                ? "text-inherit"
+                : "text-ink",
+          )}
+        >
           {label}
         </div>
       )}
@@ -84,6 +112,6 @@ export default function Tile({
 
 export function Placeholder() {
   return (
-    <div className="h-16 w-12 min-w-12 rounded-xl border-2 border-dashed border-black p-2 lg:h-20 lg:w-15 lg:min-w-15 dark:border-white"></div>
+    <div className="h-16 w-12 min-w-12 border border-dashed border-grid p-2 lg:h-20 lg:w-15 lg:min-w-15"></div>
   );
 }

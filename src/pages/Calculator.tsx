@@ -1,15 +1,9 @@
 import { Effect } from "effect";
 import { Transition } from "@headlessui/react";
-import clsx from "clsx";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import toast, { Toaster } from "react-hot-toast";
 import { Trans, useTranslation } from "react-i18next";
-import {
-  HiAcademicCap,
-  HiArrowLeft,
-  HiCalculator,
-  HiCog,
-} from "react-icons/hi";
+import { HiArrowLeft, HiCog } from "react-icons/hi";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useImmer } from "use-immer";
 
@@ -24,7 +18,6 @@ import { HonorRow, SuitRow } from "../components/calculator/TileRow";
 import WindSelect from "../components/calculator/WindSelect";
 import CircleButton from "../components/CircleButton";
 import Counter from "../components/Counter";
-import JumpButton from "../components/JumpButton";
 import HorizontalRow from "../components/layout/HorizontalRow";
 import VerticalRow from "../components/layout/VerticalRow";
 import BlocksShuffleThree from "../components/loading/react-svg-spinners/BlocksShuffleThree";
@@ -47,6 +40,7 @@ import {
   sortTiles,
   type TileCode,
 } from "../lib/hand";
+import { formatHandSummary } from "../lib/handSummary";
 import { applyScoreTransfer } from "../lib/score";
 import { type CalculatorState, type CompassState } from "../lib/states";
 import { useDb } from "../providers/DbProvider";
@@ -79,11 +73,11 @@ export default function Calculator() {
   const game = db.useGame(locState.id, { enabled: locState.t === "transfer" });
 
   return (
-    <div className="min-h-screen bg-slate-200 text-black dark:bg-gray-900 dark:text-white">
+    <div className="min-h-screen bg-bg text-ink">
       {locState.t === "transfer" ? (
         game == null ? (
           <div className="flex h-screen w-screen flex-col items-center justify-center">
-            <div className="h-24 w-24 fill-black dark:fill-white">
+            <div className="loading-spinner h-24 w-24 fill-ink">
               <BlocksShuffleThree />
             </div>
           </div>
@@ -108,11 +102,11 @@ export default function Calculator() {
         )
       ) : globalSettings == null ? (
         <div className="flex h-screen w-screen flex-col items-center justify-center">
-          <div className="h-24 w-24 fill-black dark:fill-white">
-            <BlocksShuffleThree />
+            <div className="loading-spinner h-24 w-24 fill-ink">
+              <BlocksShuffleThree />
+            </div>
           </div>
-        </div>
-      ) : globalSettings.ok ? (
+        ) : globalSettings.ok ? (
         <CalculatorWithGame
           locState={locState}
           globalSettings={globalSettings.value}
@@ -164,6 +158,7 @@ function CalculatorWithGame({
   // One of these has to be available.
   const settings = (game ? game.settings : globalSettings)!;
   const [openedSettings, setOpenedSettings] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const isSanma = settings.sanma != null;
 
   const initialHand: Hand = {
@@ -353,21 +348,21 @@ function CalculatorWithGame({
 
   const [handBuilderEl, setHandBuilderEl] = useState<Element | null>(null);
   const [selectedTilesEl, setSelectedTilesEl] = useState<Element | null>(null);
-  const [tileSelectEl, setTileSelectEl] = useState<Element | null>(null);
   const [scoreResultEl, setScoreResultEl] = useState<Element | null>(null);
-  const [pointsCalculatorEl, setPointsCalculatorEl] = useState<Element | null>(
-    null,
-  );
-  const [fuReferenceEl, setFuReferenceEl] = useState<Element | null>(null);
   const scoreResult = tileCount === 14 ? calculate(hand, settings) : null;
 
-  const prevHeight = useRef(0);
-  const [selectedTilesIntersectionObserver, selectedTilesResizeObserver] =
+  const selectedTilesIntersectionObserver =
     useMemo(() => {
       const intersectionObserver = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
-            if (entry.isIntersecting) {
+            const resultRect = scoreResultEl?.getBoundingClientRect();
+            const resultVisible =
+              resultRect != null &&
+              resultRect.height > 0 &&
+              resultRect.bottom > 0 &&
+              resultRect.top < window.innerHeight;
+            if (entry.isIntersecting || resultVisible) {
               toast.dismiss("tiles");
             } else {
               toast.custom(
@@ -386,12 +381,16 @@ function CalculatorWithGame({
                     leaveTo="-translate-y-[200%]"
                   >
                     <button
-                      className="-my-3.5 flex scale-50 flex-row items-center justify-center rounded-xl bg-slate-200 p-2 text-black shadow lg:my-0 lg:scale-100 dark:bg-gray-900 dark:text-white"
+                      aria-label={t("calc.scoreCalculator")}
+                      className="flex min-h-11 min-w-11 flex-row items-center justify-center border border-rule bg-surface px-1 text-ink"
                       onClick={(e) => {
                         e.preventDefault();
+                        const reduceMotion = window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches;
                         handBuilderEl?.scrollIntoView({
                           block: "start",
-                          behavior: "smooth",
+                          behavior: reduceMotion ? "auto" : "smooth",
                         });
                       }}
                     >
@@ -424,34 +423,92 @@ function CalculatorWithGame({
           threshold: 1.0,
         },
       );
-      // oxlint-disable-next-line react/refs
-      const resizeObserver = new ResizeObserver((entries) => {
-        for (const entry of entries) {
-          const height = entry.borderBoxSize[0].blockSize;
-          if (height !== prevHeight.current) {
-            if (height > prevHeight.current) {
-              tileSelectEl?.scrollIntoView(false);
-            }
-            prevHeight.current = height;
-          }
-        }
-      });
-
-      return [intersectionObserver, resizeObserver];
-    }, [handBuilderEl, tileSelectEl, hand.tiles, hand.melds]);
+      return intersectionObserver;
+    }, [handBuilderEl, scoreResultEl, hand.tiles, hand.melds, t]);
   useEffect(() => {
     if (selectedTilesEl) {
       selectedTilesIntersectionObserver.observe(selectedTilesEl);
-      selectedTilesResizeObserver.observe(selectedTilesEl);
       return () => {
         selectedTilesIntersectionObserver.unobserve(selectedTilesEl);
-        selectedTilesResizeObserver.unobserve(selectedTilesEl);
       };
     }
+  }, [selectedTilesIntersectionObserver, selectedTilesEl]);
+
+  useEffect(() => {
+    if (!scoreResultEl || !selectedTilesEl) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            toast.dismiss("tiles");
+          } else if (hand.tiles.length > 0 || hand.melds.length > 0) {
+            const tilesRect = selectedTilesEl.getBoundingClientRect();
+            const tilesVisible =
+              tilesRect.bottom > 0 && tilesRect.top < window.innerHeight;
+            if (!tilesVisible) {
+              toast.custom(
+                (tst) => (
+                  <Transition
+                    appear
+                    show={tst.visible}
+                    enter="transition ease-in-out duration-300 transform"
+                    enterFrom="-translate-y-[200%]"
+                    enterTo="translate-y-0"
+                    leave="transition ease-in-out duration-300 transform"
+                    leaveFrom="translate-y-0"
+                    leaveTo="-translate-y-[200%]"
+                  >
+                    <button
+                      aria-label={t("calc.scoreCalculator")}
+                      className="flex min-h-11 min-w-11 flex-row items-center justify-center border border-rule bg-surface px-1 text-ink"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const reduceMotion = window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches;
+                        handBuilderEl?.scrollIntoView({
+                          block: "start",
+                          behavior: reduceMotion ? "auto" : "smooth",
+                        });
+                      }}
+                    >
+                      <Tiles
+                        small
+                        wrap={false}
+                        sets={[
+                          hand.tiles,
+                          ...hand.melds.map((m) =>
+                            m.t === "kan" && m.closed
+                              ? (["00", m.tiles[1], m.tiles[2], "00"] as (
+                                  | "00"
+                                  | TileCode
+                                )[])
+                              : m.tiles,
+                          ),
+                        ]}
+                      />
+                    </button>
+                  </Transition>
+                ),
+                { duration: Infinity, id: "tiles" },
+              );
+            }
+          }
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(scoreResultEl);
+    return () => observer.disconnect();
   }, [
-    selectedTilesIntersectionObserver,
-    selectedTilesResizeObserver,
+    scoreResultEl,
     selectedTilesEl,
+    hand.tiles,
+    hand.melds,
+    handBuilderEl,
+    t,
   ]);
 
   const makeHanFuScore = (h: number, f: number) =>
@@ -542,9 +599,10 @@ function CalculatorWithGame({
   return (
     <div className="flex flex-row justify-center">
       <Toaster position="top-center" />
-      <div className="h-screen w-full overflow-y-auto">
-        <div className="fixed top-2 left-2 z-10 flex flex-col gap-y-2 lg:top-4 lg:left-4">
+      <div className="flex h-dvh min-h-dvh w-full flex-col overflow-hidden">
+        <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-rule bg-surface px-2">
           <CircleButton
+            aria-label={t("common.back")}
             onClick={() => {
               if (locState.t === "transfer") {
                 goToCompass();
@@ -555,45 +613,43 @@ function CalculatorWithGame({
           >
             <HiArrowLeft />
           </CircleButton>
-        </div>
-        <div className="fixed top-2 right-2 z-10 flex flex-col gap-y-2 lg:top-4 lg:right-8">
-          {game == null && (
+          <div className="flex border border-rule">
+            <button
+              type="button"
+              className={
+                prefersQuick
+                  ? "min-h-11 bg-surface px-3 text-ink"
+                  : "min-h-11 bg-accent px-3 text-accent-ink"
+              }
+              onClick={() => setPrefersQuick(false)}
+            >
+              {t("reference.tiles")}
+            </button>
+            <button
+              type="button"
+              className={
+                prefersQuick
+                  ? "min-h-11 border-l border-rule bg-accent px-3 text-accent-ink"
+                  : "min-h-11 border-l border-rule bg-surface px-3 text-ink"
+              }
+              onClick={() => setPrefersQuick(true)}
+            >
+              {t("calc.hanFuShort")}
+            </button>
+          </div>
+          {game == null ? (
             <CircleButton
+              aria-label={t("home.settings")}
               onClick={() => {
                 setOpenedSettings(true);
               }}
             >
               <HiCog />
             </CircleButton>
+          ) : (
+            <span className="h-11 w-11" />
           )}
-          <CircleButton
-            onClick={() => {
-              if (prefersQuick) {
-                setPrefersQuick(false);
-              } else {
-                setPrefersQuick(true);
-              }
-            }}
-          >
-            {prefersQuick ? <HiAcademicCap /> : <HiCalculator />}
-          </CircleButton>
         </div>
-        {prefersQuick ? (
-          <div className="invisible fixed right-2 bottom-2 z-10 flex flex-col gap-y-2 sm:visible lg:right-8 lg:bottom-4">
-            <JumpButton element={pointsCalculatorEl}>点</JumpButton>
-            <JumpButton element={fuReferenceEl}>符</JumpButton>
-          </div>
-        ) : (
-          <div className="invisible fixed right-2 bottom-2 z-10 flex flex-col gap-y-2 sm:visible lg:right-8 lg:bottom-4">
-            <JumpButton element={handBuilderEl}>牌</JumpButton>
-            <JumpButton
-              element={scoreResultEl}
-              highlight={scoreResult?.agari != null}
-            >
-              役
-            </JumpButton>
-          </div>
-        )}
         {openedSettings && (
           <SettingsDialog
             inCalculator
@@ -607,12 +663,11 @@ function CalculatorWithGame({
             }}
           />
         )}
-        <div className="flex w-full flex-col items-center justify-center gap-y-2">
+        <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-start gap-y-2 overflow-y-auto pb-3">
           {prefersQuick ? (
             <>
               <div
-                ref={setPointsCalculatorEl}
-                className="flex min-h-screen w-full flex-col justify-center px-4 py-4 lg:py-8"
+                className="flex w-full flex-col justify-start px-4 py-4 lg:py-8"
               >
                 <div className="flex flex-col items-center justify-center gap-y-2 lg:gap-y-4">
                   <h1 className="text-3xl lg:text-4xl">
@@ -682,41 +737,10 @@ function CalculatorWithGame({
                     onHanChange={setHan}
                     onFuChange={setFu}
                   />
-                  <PointsResult
-                    result={{
-                      ...hanFuScores,
-                      noYaku: false,
-                      isOya: hand.seatWind === "1",
-                      yakuman: 0,
-                      yaku: [],
-                      han,
-                      fu,
-                      pattern: null,
-                      name: null,
-                    }}
-                    pao={locState.t === "transfer" && locState.pao != null}
-                  />
-                  {locState.t === "transfer" && (
-                    <div className="container flex flex-col gap-y-2 lg:w-[50%] lg:gap-y-4">
-                      <button
-                        className={clsx(
-                          "rounded-xl border border-gray-800 py-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-                          "h-24 text-2xl",
-                          "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800",
-                        )}
-                        onClick={() => {
-                          void transferScores(hanFuScores);
-                        }}
-                      >
-                        {t("calc.transferPoints")}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
               <div
-                ref={setFuReferenceEl}
-                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 bg-slate-300 p-2 dark:bg-sky-900"
+                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 border-t border-rule bg-surface p-2 pb-6"
               >
                 <h1 className="text-3xl lg:text-4xl">
                   {t("calc.fuReference.$")}
@@ -789,27 +813,14 @@ function CalculatorWithGame({
             <>
               <div
                 ref={setHandBuilderEl}
-                className="flex min-h-screen w-full flex-col items-center justify-center gap-y-2 px-2 py-2"
+                className="flex w-full flex-col items-center justify-start gap-y-2 px-2 py-2"
               >
                 <div className="flex flex-row items-end gap-x-2">
                   <h1 className="text-3xl lg:text-4xl">
                     {t("calc.scoreCalculator")}
                   </h1>
-                  {(tileCount > 0 ||
-                    hand.dora.length > 0 ||
-                    hand.uradora.length > 0) && (
-                    <button
-                      onClick={() => {
-                        updateAction(null);
-                        updateHand(initialHand);
-                      }}
-                      className="text-red-600 hover:text-red-700 dark:text-red-700 dark:hover:text-red-800"
-                    >
-                      {t("common.clear")}
-                    </button>
-                  )}
                 </div>
-                <HorizontalRow className="overflow-x-auto overflow-y-clip">
+                <HorizontalRow className="w-full overflow-x-hidden">
                   <Selected
                     ref={setSelectedTilesEl}
                     hand={hand}
@@ -839,6 +850,24 @@ function CalculatorWithGame({
                     }}
                   />
                 </HorizontalRow>
+                <div className="flex w-full max-w-[390px] items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-muted">
+                    {t("calc.handSummary", { count: tileCount })}
+                  </p>
+                  {(tileCount > 0 ||
+                    hand.dora.length > 0 ||
+                    hand.uradora.length > 0) && (
+                    <button
+                      onClick={() => {
+                        updateAction(null);
+                        updateHand(initialHand);
+                      }}
+                      className="min-h-11 min-w-11 px-2 text-sm font-medium text-danger"
+                    >
+                      {t("common.clear")}
+                    </button>
+                  )}
+                </div>
                 <HorizontalRow>
                   {/* Can't call on a tile when in riichi or for blessing, except closed kans. */}
                   {!isSanma && (
@@ -888,7 +917,7 @@ function CalculatorWithGame({
                     {t("common.closedKan")}
                   </ActionButton>
                 </HorizontalRow>
-                <VerticalRow ref={setTileSelectEl} className="scroll-mb-4">
+                <VerticalRow className="scroll-mb-4">
                   <SuitRow
                     suit="m"
                     akadora={settings.akadora}
@@ -1370,22 +1399,84 @@ function CalculatorWithGame({
                   )}
                 </VerticalRow>
               </div>
-              <div
-                ref={setScoreResultEl}
-                className="flex min-h-screen w-full flex-col justify-center bg-slate-300 px-4 py-4 lg:py-8 dark:bg-sky-900"
-              >
-                <ScoreResult
-                  tileCount={tileCount}
-                  result={scoreResult}
-                  transferButton={locState.t === "transfer"}
-                  onTransferClick={() => {
-                    if (scoreResult?.agari != null) {
-                      void transferScores(scoreResult);
-                    }
-                  }}
-                />
-              </div>
             </>
+          )}
+        </div>
+        <div
+          ref={setScoreResultEl}
+          className="flex w-full shrink-0 flex-col gap-2 border-t border-rule bg-surface px-3 py-2"
+        >
+          {prefersQuick ? (
+            <PointsResult
+              result={{
+                ...hanFuScores,
+                noYaku: false,
+                isOya: hand.seatWind === "1",
+                yakuman: 0,
+                yaku: [],
+                han,
+                fu,
+                pattern: null,
+                name: null,
+              }}
+              pao={locState.t === "transfer" && locState.pao != null}
+            />
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-muted">
+                    {scoreResult?.agari != null
+                      ? formatHandSummary(scoreResult, t)
+                      : tileCount < 14
+                        ? t("calc.notEnoughTiles")
+                        : t("calc.tilesNotValid")}
+                  </p>
+                  <p className="font-mono text-3xl font-bold tabular-nums text-ink">
+                    {scoreResult?.agari != null ? scoreResult.points.total : "—"}{" "}
+                    <span className="font-sans text-lg font-normal">{t("calc.points")}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="min-h-11 border border-rule bg-surface px-3 text-ink"
+                  aria-expanded={detailsOpen}
+                  onClick={() => setDetailsOpen((open) => !open)}
+                >
+                  {t("calc.details")}
+                </button>
+              </div>
+              {detailsOpen && (
+                <div className="max-h-[40dvh] overflow-y-auto">
+                  <ScoreResult
+                    tileCount={tileCount}
+                    result={scoreResult}
+                    showTotal={false}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          {locState.t === "transfer" &&
+            (prefersQuick ||
+              (scoreResult?.agari != null &&
+                (scoreResult.yakuman > 0 || !scoreResult.noYaku))) && (
+            <Button
+              primary
+              fullWidth
+              onClick={() => {
+                if (prefersQuick) {
+                  void transferScores(hanFuScores);
+                } else if (
+                  scoreResult?.agari != null &&
+                  (scoreResult.yakuman > 0 || !scoreResult.noYaku)
+                ) {
+                  void transferScores(scoreResult);
+                }
+              }}
+            >
+              {t("calc.transferPoints")}
+            </Button>
           )}
         </div>
       </div>

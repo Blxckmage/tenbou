@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { useTranslation } from "react-i18next";
 
 import { type CalculatedPattern, type CalculatedValue } from "../../lib/hand";
@@ -9,14 +8,16 @@ import PointsResult from "./PointsResult";
 export default function ScoreResult({
   tileCount,
   result,
-  transferButton,
+  transferButton: _transferButton,
   pao,
-  onTransferClick,
+  showTotal = true,
+  onTransferClick: _onTransferClick,
 }: {
   tileCount: number;
   result: CalculatedValue | null;
   transferButton?: boolean;
   pao?: boolean;
+  showTotal?: boolean;
   onTransferClick?: () => void;
 }) {
   const { t } = useTranslation();
@@ -25,9 +26,8 @@ export default function ScoreResult({
       {tileCount === 14 && result ? (
         <ScoreResultSheet
           result={result}
-          transferButton={transferButton}
           pao={pao}
-          onTransferClick={onTransferClick}
+          showTotal={showTotal}
         />
       ) : (
         <span className="text-center text-2xl lg:text-4xl">
@@ -40,14 +40,12 @@ export default function ScoreResult({
 
 function ScoreResultSheet({
   result,
-  transferButton = false,
   pao = false,
-  onTransferClick,
+  showTotal = true,
 }: {
   result: CalculatedValue;
-  transferButton?: boolean;
   pao?: boolean;
-  onTransferClick?: () => void;
+  showTotal?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -64,7 +62,7 @@ function ScoreResultSheet({
                 <H>{t("common.yakuman.1")}</H>
               </span>
             ) : (
-              <span className="text-4xl">
+              <span className="text-xl text-muted lg:text-2xl">
                 <HanFuValue
                   han={result.han.toString()}
                   fu={result.fu.toString()}
@@ -76,7 +74,7 @@ function ScoreResultSheet({
             {result.yaku.map((y) => (
               <li
                 key={y.id}
-                className="dark:border-opacity-50 flex flex-row items-center justify-between border-b border-dotted border-black pb-0.5 dark:border-gray-50"
+                className="flex flex-row items-center justify-between border-b border-grid pb-0.5"
               >
                 <span className="text-sm sm:text-lg md:text-xl lg:text-2xl">
                   {y.name(t)}
@@ -93,21 +91,7 @@ function ScoreResultSheet({
               </li>
             ))}
           </ul>
-          <PointsResult result={result} pao={pao} />
-          {transferButton && (
-            <div className="container flex flex-col lg:w-[50%]">
-              <button
-                className={clsx(
-                  "rounded-xl border border-gray-800 py-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-                  "h-24 w-full text-2xl",
-                  "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800",
-                )}
-                onClick={onTransferClick}
-              >
-                {t("calc.transferCalculatedScore")}
-              </button>
-            </div>
-          )}
+          <PointsResult result={result} pao={pao} showTotal={showTotal} />
           {result.pattern && (
             <ul className="mt-8 flex list-disc flex-col items-start justify-center gap-y-0.5 lg:mt-16 lg:ml-8 lg:gap-y-1">
               {result.pattern.map((p, i) => (

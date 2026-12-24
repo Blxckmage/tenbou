@@ -1,7 +1,7 @@
 export default function BlocksShuffleThree() {
   return (
     <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-      <rect x="1" y="1" rx="1" width="10" height="10">
+      <rect x="1" y="1" width="10" height="10">
         <animate
           id="a"
           begin="0;l.end"
@@ -35,7 +35,7 @@ export default function BlocksShuffleThree() {
           fill="freeze"
         />
       </rect>
-      <rect x="1" y="13" rx="1" width="10" height="10">
+      <rect x="1" y="13" width="10" height="10">
         <animate
           id="b"
           begin="a.end"
@@ -69,7 +69,7 @@ export default function BlocksShuffleThree() {
           fill="freeze"
         />
       </rect>
-      <rect x="13" y="13" rx="1" width="10" height="10">
+      <rect x="13" y="13" width="10" height="10">
         <animate
           id="c"
           begin="b.end"

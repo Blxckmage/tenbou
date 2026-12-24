@@ -28,14 +28,17 @@ async function openSeatedCompass(
   await expect(page.locator('text=/of \\d+ players joined/')).toHaveCount(0);
 }
 
-// Click the winner's Seat wind tile, not the centre round-wind tile that
-// opens the draw dialog. Both can be East at the start of a Game.
+// Click the winner's Seat wind tile. The centre round-wind tile is
+// display-only. Both can be East at the start of a Game.
 async function openCalculatorForWinner(page: Page, winnerScore: number): Promise<void> {
   const scoreButton = page.getByRole('button', {
     name: String(winnerScore),
     exact: true,
   });
-  await scoreButton.locator('xpath=..').locator('button').last().click();
+  await scoreButton
+    .locator('xpath=ancestor::div[contains(@class,"items-stretch")][1]')
+    .locator('button.interactive-tile')
+    .click();
   await page.getByRole('button', { name: 'Calculate Hand', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Transfer Points', exact: true })).toBeVisible({
     timeout: 5000,

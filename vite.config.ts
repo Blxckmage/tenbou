@@ -27,19 +27,22 @@ export default ({ mode }: { mode: string }) =>
         devOptions: {
           enabled: mode === "development",
         },
+        workbox: {
+          globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,webmanifest}"],
+        },
         manifest: {
           name: "Tenbou",
           short_name: "Tenbou",
           start_url: "/",
           display: "standalone",
-          background_color: "#111827",
+          background_color: "#eef1ec",
           lang: "en",
           scope: "/",
           description: "Riichi Mahjong Game Tracker",
-          theme_color: "#111827",
+          theme_color: "#eef1ec",
           icons: [
-            { src: "riichi192.png", sizes: "192x192", type: "image/png" },
-            { src: "riichi512.png", sizes: "512x512", type: "image/png" },
+            { src: "tenbou192.png", sizes: "192x192", type: "image/png" },
+            { src: "tenbou512.png", sizes: "512x512", type: "image/png" },
           ],
         },
       }),

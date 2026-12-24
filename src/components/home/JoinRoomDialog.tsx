@@ -36,7 +36,7 @@ export function JoinRoomDialog({ onClose }: { onClose: () => void }) {
       <div className="flex flex-col items-center justify-center gap-y-4">
         <p className="text-xl lg:text-2xl">{t("home.enterRoomCode")}</p>
         {code && (
-          <div className="font-mono text-7xl tracking-widest text-slate-900 dark:text-slate-100">
+          <div className="font-mono text-5xl tabular-nums text-ink">
             {code.trim().toUpperCase()}
           </div>
         )}
@@ -51,7 +51,7 @@ export function JoinRoomDialog({ onClose }: { onClose: () => void }) {
             autoFocus
             value={code}
             maxLength={ROOM_CODE_LENGTH}
-            className="h-14 w-64 rounded-xl bg-slate-300 p-2 text-center font-mono text-3xl tracking-widest uppercase dark:bg-sky-900"
+            className="h-14 w-64 border border-rule bg-surface p-2 text-center font-mono text-3xl tabular-nums text-ink"
             onChange={(e) => {
               setCode(e.target.value);
               setInvalid(false);
@@ -63,13 +63,13 @@ export function JoinRoomDialog({ onClose }: { onClose: () => void }) {
               value={nickname ?? ""}
               maxLength={32}
               placeholder={t("home.nicknamePlaceholder")}
-              className="h-10 w-64 rounded-xl bg-slate-300 p-2 text-center text-xl dark:bg-sky-900"
+              className="h-12 w-64 border border-rule bg-surface p-2 text-center text-xl text-ink"
               onChange={(e) => setNickname(e.target.value || null)}
             />
           </label>
         </form>
         {invalid && (
-          <div className="text-red-500">{t("home.invalidRoomCode")}</div>
+          <div className="text-danger">{t("home.invalidRoomCode")}</div>
         )}
         <Button onClick={submit}>{t("common.continue")}</Button>
       </div>

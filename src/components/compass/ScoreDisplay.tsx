@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMediaQuery } from "react-responsive";
 
 import { type Wind } from "../../../shared/game";
 import TileButton from "../calculator/TileButton";
@@ -12,7 +13,11 @@ export default function ScoreDisplay({
   seatWind,
   isSanma,
   vertical = false,
+  tileFirst = false,
   riichi = false,
+  ownSeat = false,
+  markOwnSeat = false,
+  compact = false,
   onScoreClick,
   onTileClick,
   onRiichiClick,
@@ -23,13 +28,23 @@ export default function ScoreDisplay({
   seatWind: Wind;
   isSanma: boolean;
   vertical?: boolean;
+  tileFirst?: boolean;
   riichi?: boolean;
+  ownSeat?: boolean;
+  markOwnSeat?: boolean;
+  compact?: boolean;
   onScoreClick?: () => void;
   onTileClick?: () => void;
   onRiichiClick?: () => void;
   playerLabel?: string;
 }) {
   const { t } = useTranslation();
+  const portrait = useMediaQuery({ query: "(orientation: portrait)" });
+  const narrow = compact && !vertical && portrait;
+  const tileSize = portrait ? (vertical ? 60 : narrow ? 52 : 64) : 56;
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const [animDone, setAnimDone] = useState(false);
   useEffect(() => {
     if (oldScore !== score) {
@@ -49,108 +64,146 @@ export default function ScoreDisplay({
         [3, 7, 11],
         [4, 8, 12],
       ][Number(seatWind) - 1];
+  const showFinal = reduceMotion || animDone || oldScore === score;
   return (
     <div
       className={clsx(
         vertical
-          ? "flex h-full w-31 flex-row-reverse lg:w-45"
-          : "flex h-31 w-full flex-col lg:h-45",
-        "items-center justify-center gap-1",
+          ? "flex h-full w-fit items-center justify-center portrait:flex-row portrait:gap-0.5 landscape:flex-row-reverse landscape:gap-1"
+          : "flex min-h-12 w-full flex-1 flex-row items-stretch border-b border-b-rule",
+        !vertical && markOwnSeat
+          ? "border-l-[3px] border-l-accent bg-own-seat"
+          : "",
       )}
     >
-      <div className="justify-centers flex flex-row items-center gap-x-2">
+      <div className={clsx("flex items-stretch", vertical ? "flex-row items-center portrait:gap-0.5 landscape:gap-1" : "")}>
         <button
           onClick={onRiichiClick}
+          aria-pressed={riichi}
+          data-riichi={riichi ? "true" : "false"}
           className={clsx(
-            "rounded-xl border border-gray-800 text-center text-sm shadow md:text-lg lg:text-2xl",
+            "border-rule text-center text-sm font-medium portrait:text-base md:text-lg lg:text-2xl",
             vertical
-              ? "h-40 w-9 px-1.5 py-8 lg:h-80 lg:w-14"
-              : "h-9 w-40 px-8 py-1.5 lg:h-14 lg:w-80",
+              ? "h-40 min-h-16 border px-1 py-4 text-sm portrait:w-11 landscape:w-12 lg:h-80 lg:w-16"
+              : narrow
+                ? "min-h-12 min-w-12 self-stretch px-0.5 py-1 text-xs"
+                : "min-h-12 min-w-16 self-stretch px-2 py-1.5",
             riichi
-              ? "bg-amber-500 enabled:hover:bg-amber-600 dark:bg-amber-700 dark:enabled:hover:bg-amber-800"
-              : "bg-gray-50 enabled:hover:bg-gray-200 dark:bg-gray-500 dark:enabled:hover:bg-gray-600",
+              ? "border border-rule bg-riichi text-riichi-ink"
+              : "border border-rule bg-riichi-rest text-riichi-rest-ink",
           )}
         >
-          <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
-            {t("compass.riichi")}
+          <span
+            className={clsx(
+              "flex items-center justify-center gap-1",
+              vertical ? "flex-col [writing-mode:vertical-rl]" : "flex-col",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "h-6 w-[5px] rounded-[3px] portrait:h-8 portrait:w-2",
+                riichi ? "bg-riichi-ink" : "bg-riichi",
+              )}
+            />
+            <span>{t("compass.riichi")}</span>
           </span>
         </button>
-        {playerLabel && (
-          <div className="rounded bg-slate-300 p-0.5 shadow lg:p-1 dark:bg-sky-900">
-            <H>{playerLabel}</H>
-          </div>
-        )}
       </div>
       <div
         className={clsx(
           vertical
-            ? "flex h-full w-fit flex-col p-1.5 lg:px-4 lg:py-2"
-            : "flex h-fit w-full flex-row p-1.5 lg:px-2 lg:py-4",
-          "items-center justify-between rounded-xl bg-slate-300 shadow dark:bg-sky-900",
+            ? clsx(
+                "flex w-fit portrait:h-full portrait:justify-between portrait:gap-2 portrait:p-1 landscape:h-full landscape:justify-between landscape:gap-2 landscape:p-1 lg:gap-3 lg:px-4 lg:py-2",
+                tileFirst ? "portrait:flex-col-reverse landscape:flex-col" : "flex-col",
+              )
+            : narrow
+              ? "flex min-h-12 w-full min-w-0 flex-row p-1"
+              : "flex min-h-12 w-full min-w-0 flex-row p-1.5 lg:px-2 lg:py-2",
+          "items-center justify-between",
+          ownSeat && !vertical ? "bg-own-seat" : "bg-surface",
         )}
       >
         <span
           className={clsx(
-            isSanma
-              ? vertical
-                ? "h-5 w-16 [writing-mode:vertical-rl] lg:w-20"
-                : "h-16 w-5 lg:h-20"
-              : vertical
-                ? "h-5 w-12 [writing-mode:vertical-rl] lg:w-20"
-                : "h-12 w-5 lg:h-20",
-            isSanma ? "lg:text-sm" : "lg:text-lg",
-            "text-center text-xs font-semibold text-slate-900 dark:text-slate-400",
+            "flex flex-col items-center justify-center font-mono text-[13px] font-semibold leading-none tabular-nums text-muted portrait:text-sm",
+            vertical ? "gap-0.5" : narrow ? "w-5 text-[11px] portrait:text-[11px]" : "w-8",
           )}
         >
-          {dices.map((x, i, a) => (
-            <>
+          {dices.map((x) => (
+            <span key={x} className="whitespace-nowrap">
               {x}
-              {i !== a.length && <br />}
-            </>
+            </span>
           ))}
         </span>
-        <button
-          className={clsx(
-            "text-4xl font-bold lg:text-6xl",
-            vertical ? "h-52 w-12 lg:w-20" : "h-12 w-52 lg:h-20",
-          )}
-          onClick={onScoreClick}
-        >
-          <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
-            {animDone || oldScore === score ? (
-              <H>{score}</H>
-            ) : oldScore > score ? (
-              <H.Red>
-                <AnimatedIncrement
-                  start={oldScore / 100}
-                  end={score / 100}
-                  map={(x) => x * 100}
-                  duration={1000}
-                  onDone={() => setAnimDone(true)}
-                />
-              </H.Red>
-            ) : (
-              <H>
-                <AnimatedIncrement
-                  start={oldScore / 100}
-                  end={score / 100}
-                  map={(x) => x * 100}
-                  duration={1000}
-                  onDone={() => setAnimDone(true)}
-                />
-              </H>
-            )}
-          </span>
-        </button>
         <div
           className={clsx(
-            vertical ? "mx-2 -my-2 rotate-90" : "",
+            "flex min-w-0 flex-col items-center justify-center",
+            vertical ? "gap-1" : narrow ? "flex-1 px-0.5" : "flex-1 px-1",
+          )}
+        >
+          {playerLabel ? (
+            <span
+              className={clsx(
+                "max-w-full truncate text-muted",
+                vertical
+                  ? "max-h-24 text-sm [writing-mode:vertical-rl]"
+                  : "w-full text-center text-base",
+              )}
+            >
+              {playerLabel}
+            </span>
+          ) : null}
+          <button
+            className={clsx(
+              "whitespace-nowrap font-mono font-bold tabular-nums text-ink",
+              vertical
+                ? "h-44 w-12 text-[30px] leading-none portrait:text-[40px] lg:w-20"
+                : ownSeat
+                  ? "min-h-14 w-auto max-w-full px-1 text-[40px] leading-none portrait:text-[52px] lg:h-20 lg:text-[48px]"
+                  : narrow
+                    ? "min-h-12 w-auto max-w-full px-0.5 text-[32px] leading-none"
+                    : "min-h-12 w-auto max-w-full px-1 text-[32px] leading-none portrait:text-[48px] lg:h-16 lg:text-[40px]",
+            )}
+            onClick={onScoreClick}
+          >
+            <span className={clsx(vertical ? "[writing-mode:vertical-rl]" : "")}>
+              {showFinal ? (
+                <H>{score}</H>
+              ) : oldScore > score ? (
+                <H.Red>
+                  <AnimatedIncrement
+                    start={oldScore / 100}
+                    end={score / 100}
+                    map={(x) => x * 100}
+                    duration={1000}
+                    onDone={() => setAnimDone(true)}
+                  />
+                </H.Red>
+              ) : (
+                <H>
+                  <AnimatedIncrement
+                    start={oldScore / 100}
+                    end={score / 100}
+                    map={(x) => x * 100}
+                    duration={1000}
+                    onDone={() => setAnimDone(true)}
+                  />
+                </H>
+              )}
+            </span>
+          </button>
+        </div>
+        <div
+          className={clsx(
+            vertical ? "portrait:mx-0 landscape:mx-2 -my-2 rotate-90" : "",
             "flex flex-col items-center justify-center",
           )}
         >
           <TileButton
             onClick={onTileClick}
             red={seatWind === "1"}
+            size={tileSize}
             tile={`${seatWind}z`}
           ></TileButton>
         </div>
@@ -189,5 +242,5 @@ function AnimatedIncrement({
   };
   // oxlint-disable-next-line react/refs
   window.requestAnimationFrame(step);
-  return <span>{value}</span>;
+  return <span className="score-count-anim">{value}</span>;
 }

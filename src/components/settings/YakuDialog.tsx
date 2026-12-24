@@ -105,11 +105,11 @@ function YakuToggle({
     >
       <button
         className={clsx(
-          "rounded-xl border border-gray-800 p-1 shadow disabled:bg-gray-300 lg:p-2 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-          "h-10 w-52 text-base lg:h-14 lg:w-80 lg:text-xl",
+          "min-h-12 w-52 border border-rule p-1 lg:p-2 lg:w-80",
+          "text-base lg:text-xl",
           (inverted ? !yakuList.has(yaku.id) : yakuList.has(yaku.id))
-            ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-            : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+            ? "bg-accent text-accent-ink"
+            : "bg-surface text-ink",
         )}
         onClick={(e) => {
           e.preventDefault();
@@ -197,13 +197,13 @@ function HelpButton({
   highlight?: boolean;
   onClick?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <button
+      aria-label={t("reference.yakuList")}
       className={clsx(
-        "rounded-full border border-gray-800 p-1 disabled:bg-gray-300 dark:disabled:bg-gray-800 dark:disabled:text-gray-600",
-        highlight
-          ? "bg-amber-500 hover:bg-amber-600 dark:bg-amber-700 dark:hover:bg-amber-800"
-          : "bg-gray-50 hover:bg-gray-200 dark:bg-gray-500 dark:hover:bg-gray-600",
+        "min-h-11 min-w-11 border border-rule p-1",
+        highlight ? "bg-accent text-accent-ink" : "bg-surface text-ink",
       )}
       onClick={(e) => {
         e.preventDefault();
