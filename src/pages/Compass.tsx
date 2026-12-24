@@ -112,7 +112,6 @@ function CompassWithGame({
   const [useFourWayCompass] = useLocalStorage("useFourWayCompass");
   const fourWay = useFourWayCompass === "true";
   const [openShareDialog, setOpenShareDialog] = useState(false);
-  const [presenceOpen, setPresenceOpen] = useState(false);
 
   const leave = () => {
     if (onLeave) {
@@ -125,19 +124,12 @@ function CompassWithGame({
   const shareBadge = roomCode ? (
     <button
       type="button"
-      className="min-h-9 border border-rule bg-surface px-2 font-mono text-sm tabular-nums text-ink"
+      className="min-h-11 shrink-0 border border-rule bg-surface px-2 font-mono text-sm tabular-nums text-ink"
       onClick={() => setOpenShareDialog(true)}
     >
       {roomCode}
     </button>
   ) : null;
-  const shareDialog =
-    openShareDialog && roomCode ? (
-      <ShareRoomDialog
-        code={roomCode}
-        onClose={() => setOpenShareDialog(false)}
-      />
-    ) : null;
   const { roundWind, round, repeats, scores, riichi, riichiSticks, settings } =
     game;
 
@@ -176,6 +168,15 @@ function CompassWithGame({
   const pen = db.usePen();
   const presence = db.usePresence();
   const seats = db.useSeats();
+  const shareDialog =
+    openShareDialog && roomCode ? (
+      <ShareRoomDialog
+        code={roomCode}
+        phones={presence}
+        penHolder={pen.holder}
+        onClose={() => setOpenShareDialog(false)}
+      />
+    ) : null;
   const nicknameForSeat = (ix: number) => {
     if (!roomCode) {
       return undefined;
@@ -214,41 +215,16 @@ function CompassWithGame({
         : null;
   const penBanner =
     penBannerLabel != null ? (
-      <div className="fixed top-2 right-2 z-10 flex items-center gap-2 border border-rule bg-surface px-2 py-1 text-sm text-ink">
-        <span>{penBannerLabel}</span>
+      <div
+        data-pen-banner
+        className="flex shrink-0 items-center justify-between gap-2 border-b border-rule bg-surface px-3 py-1 text-sm text-ink"
+      >
+        <span className="min-w-0 truncate">{penBannerLabel}</span>
         <Button small onClick={handleTakeOver}>
           {t("pen.takeOver")}
         </Button>
       </div>
     ) : null;
-  // Presence is keyed by ClientId: phones come and go without ever becoming a
-  // Seat. Only a Room shows it; the offline Compass shows no presence UI.
-  const roomBar = roomCode ? (
-    <div className="relative z-10">
-      <div className="flex h-11 items-center justify-between gap-2 border-b border-rule bg-surface px-3">
-        {shareBadge}
-        <button
-          type="button"
-          className="min-h-9 truncate px-2 text-sm text-ink"
-          aria-expanded={presenceOpen}
-          onClick={() => setPresenceOpen((open) => !open)}
-        >
-          {t("presence.title", { count: presence.length })}
-        </button>
-      </div>
-      {presenceOpen && (
-        <ul className="absolute top-11 right-0 z-20 max-h-40 w-48 overflow-y-auto border border-rule bg-surface px-2 py-1 text-sm text-ink">
-          {presence.map((entry) => (
-            <li key={entry.clientId} className="truncate">
-              {entry.nickname}
-              {entry.clientId === pen.holder ? " ✎" : ""}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  ) : null;
-
   const toggleRiichiStick = async (ix: number) => {
     if (riichi[ix]) {
       const scores_ = scores.slice();
@@ -315,20 +291,23 @@ function CompassWithGame({
   }));
 
   const roundHead = (
-    <div className="flex h-16 w-full items-center justify-between gap-3 border-b border-rule bg-surface px-3">
-      <div className="flex h-12 w-12 items-center justify-center overflow-hidden border border-grid bg-surface p-0.5">
-        <Tile tile={`${roundWind}z`} fit />
+    <div className="flex h-16 w-full items-center justify-between gap-2 border-b border-rule bg-surface px-2">
+      <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex h-12 w-12 items-center justify-center overflow-hidden border border-grid bg-surface p-0.5">
+          <Tile tile={`${roundWind}z`} fit />
+        </div>
+        {shareBadge}
       </div>
       <div className="flex min-w-0 flex-col items-center">
-        <span className="text-xl font-semibold leading-tight">
+        <span className="whitespace-nowrap text-xl font-semibold leading-tight">
           {getWindNameTranslated(roundWind)(t)} {round}
         </span>
         <span className="flex items-center gap-3 font-mono text-base tabular-nums">
           <span className="text-honba">{repeats}</span>
-          <span className="text-riichi">{riichiSticks}</span>
+          <span className="riichi-counter-ink">{riichiSticks}</span>
         </span>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         <CircleButton aria-label={t("common.back")} onClick={leave}>
           <HiArrowLeft />
         </CircleButton>
@@ -344,7 +323,16 @@ function CompassWithGame({
 
   return fourWay ? (
     <div className="relative h-dvh min-h-dvh w-screen overflow-hidden" data-compass-layout="four-way">
-      {penBanner}
+      {penBanner ? (
+        <div className="absolute top-0 right-0 left-0 z-30 flex h-12 items-center gap-2 border-b border-rule bg-surface px-1">
+          {shareBadge}
+          <div className="min-w-0 flex-1">{penBanner}</div>
+        </div>
+      ) : (
+        shareBadge && (
+          <div className="absolute top-1 left-1 z-30">{shareBadge}</div>
+        )
+      )}
       {displaySlots.map((slot) =>
         slot.position === 3 && settings.sanma != null ? null : (
           <div
@@ -353,9 +341,11 @@ function CompassWithGame({
               slot.position === 0
                 ? "absolute right-0 bottom-0 left-0 flex justify-center"
                 : slot.position === 2
-                  ? roomCode
-                    ? "absolute top-11 right-0 left-0 flex justify-center"
-                    : "absolute top-0 right-0 left-0 flex justify-center"
+                  ? clsx(
+                      "absolute right-0 left-0 flex justify-center",
+                      penBanner ? "top-12" : "top-0",
+                      roomCode && !penBanner && "portrait:pl-[5.75rem]",
+                    )
                   : slot.position === 1
                     ? "absolute top-1/2 right-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
                     : "absolute top-1/2 left-0 -translate-y-1/2 portrait:top-32 portrait:bottom-32 portrait:translate-y-0"
@@ -420,9 +410,6 @@ function CompassWithGame({
       )}
       {openNewRoomDialog && newRoomDialog}
       {shareDialog}
-      {roomBar && (
-        <div className="absolute top-0 right-0 left-0 z-20">{roomBar}</div>
-      )}
       <div
         data-1c1
         className={clsx(
@@ -440,7 +427,7 @@ function CompassWithGame({
           </span>
           <span className="flex items-center gap-3 font-mono text-base tabular-nums">
             <span className="text-honba">{repeats}</span>
-            <span className="text-riichi">{riichiSticks}</span>
+            <span className="riichi-counter-ink">{riichiSticks}</span>
           </span>
           <div className="flex flex-row gap-2">
             <CircleButton aria-label={t("common.back")} onClick={leave}>
@@ -467,7 +454,7 @@ function CompassWithGame({
                 <span className="mt-2 rotate-90">⠿</span>
                 <span>{repeats}</span>
               </span>
-              <span className="flex flex-row items-center justify-center gap-x-2 text-riichi">
+              <span className="riichi-counter-ink flex flex-row items-center justify-center gap-x-2">
                 <span>●</span>
                 <span>{riichiSticks}</span>
               </span>
@@ -489,10 +476,9 @@ function CompassWithGame({
     </div>
   ) : (
     <div className="flex h-dvh min-h-dvh flex-col" data-compass-layout="stacked">
-      {penBanner}
       <div className="mx-auto flex h-full w-full max-w-3xl flex-col">
         {roundHead}
-        {roomBar}
+        {penBanner}
         <div className="flex min-h-0 flex-[3] flex-col">
           {displaySlots
             .filter((slot) => slot.position !== 0)
